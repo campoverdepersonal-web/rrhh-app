@@ -37,6 +37,16 @@ function importarArchivo(path, file) {
 }
 
 export const api = {
+  // --- Pendientes / objetivos del área ---
+  getPendientes: () => request("/pendientes"),
+  crearPendiente: (data) => post("/pendientes", data),
+  actualizarPendiente: (id, data) => put(`/pendientes/${id}`, data),
+  eliminarPendiente: (id) => request(`/pendientes/${id}`, { method: "DELETE" }),
+  crearSeccionPendientes: (nombre) => post("/pendientes/secciones", { nombre }),
+  renombrarSeccionPendientes: (id, nombre) => put(`/pendientes/secciones/${id}`, { nombre }),
+  ordenarSeccionesPendientes: (ids) => put("/pendientes/secciones/orden", { ids }),
+  eliminarSeccionPendientes: (id) => request(`/pendientes/secciones/${id}`, { method: "DELETE" }),
+
   // --- Puestos (cambio de denominación en toda la app) ---
   listPuestos: () => request("/puestos"),
   renombrarPuesto: (actual, nuevo) => post("/puestos/renombrar", { actual, nuevo }),

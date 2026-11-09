@@ -19,6 +19,8 @@ import { importarUniformesRouter } from "./routes/importarUniformes.js";
 import { nineBoxRouter, nineBoxEmpleadoRouter } from "./routes/nineBox.js";
 import { importarNineBoxRouter } from "./routes/importarNineBox.js";
 import { puestosRouter } from "./routes/puestos.js";
+import { pendientesRouter } from "./routes/pendientes.js";
+import { aplicarEsquema } from "./db/aplicarEsquema.js";
 import { requireAuth } from "./middleware/auth.js";
 
 dotenv.config();
@@ -48,11 +50,21 @@ app.use("/api/uniformes", requireAuth, catalogoRouter);
 app.use("/api/alertas", requireAuth, alertasRouter);
 app.use("/api/historial", requireAuth, historialRouter);
 app.use("/api/puestos", requireAuth, puestosRouter);
+app.use("/api/pendientes", requireAuth, pendientesRouter);
 app.use("/api/employees", requireAuth, importarEvaluacionesCompetenciasRouter);
 
 app.use((req, res) => res.status(404).json({ error: "No encontrado" }));
 
 const PORT = process.env.PORT || 4000;
-app.listen(PORT, () => {
-  console.log(`🚀 API RRHH escuchando en http://localhost:${PORT}`);
-});
+
+// Antes de atender pedidos, se asegura de que la base tenga todas las tablas
+// y columnas nuevas (equivale a correr "npm run db:init" en cada deploy). Si
+// fallara, el servidor arranca igual y se registra el error.
+aplicarEsquema()
+  .then(() => console.log("✅ Esquema de base de datos verificado"))
+  .catch((err) => console.error("⚠️ No se pudo verificar el esquema de la base:", err.message))
+  .finally(() => {
+    app.listen(PORT, () => {
+      console.log(`🚀 API RRHH escuchando en http://localhost:${PORT}`);
+    });
+  });

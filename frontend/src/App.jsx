@@ -15,6 +15,7 @@ import NineBoxConfigPanel from "./components/NineBoxConfigPanel.jsx";
 import TopNav from "./components/TopNav.jsx";
 import PuestosPanel from "./components/PuestosPanel.jsx";
 import ReporteTallesPanel from "./components/ReporteTallesPanel.jsx";
+import PendientesPanel from "./components/PendientesPanel.jsx";
 import { formatFecha } from "./dateUtils.js";
 
 export default function App() {
@@ -148,6 +149,7 @@ export default function App() {
           {vista === "ninebox" && <NineBoxPanel onVerLegajo={(id) => { seleccionar(id); setVista("legajos"); }} />}
           {vista === "ninebox-config" && <NineBoxConfigPanel />}
           {vista === "alertas" && <AlertasPanel />}
+          {vista === "pendientes" && <PendientesPanel usuario={usuario} />}
           {vista === "uniformes" && <ReporteTallesPanel onVerLegajo={(id) => { seleccionar(id); setVista("legajos"); }} />}
           {vista === "bajas" && <BajasPanel usuario={usuario} />}
           {vista === "legajos" && (

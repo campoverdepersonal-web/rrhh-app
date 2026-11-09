@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   Contact, LayoutDashboard, GitCompare, TriangleAlert, UserMinus,
-  Settings, Upload, BookOpen, UserCog, ChevronDown, LogOut, Grid3x3, SlidersHorizontal, Briefcase, Shirt,
+  Settings, Upload, BookOpen, UserCog, ChevronDown, LogOut, Grid3x3, SlidersHorizontal, Briefcase, Shirt, ClipboardList,
 } from "lucide-react";
 
 const PRINCIPALES = [
@@ -12,6 +12,7 @@ const PRINCIPALES = [
   { id: "alertas", label: "Alertas", Icon: TriangleAlert },
   { id: "bajas", label: "Bajas", Icon: UserMinus },
   { id: "uniformes", label: "Uniformes", Icon: Shirt },
+  { id: "pendientes", label: "Pendientes", Icon: ClipboardList },
 ];
 
 export default function TopNav({ vista, setVista, usuario, cerrarSesion }) {

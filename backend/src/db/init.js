@@ -1,13 +1,8 @@
-import { readFileSync } from "fs";
-import { fileURLToPath } from "url";
-import path from "path";
 import { pool } from "./pool.js";
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
+import { aplicarEsquema } from "./aplicarEsquema.js";
 
 async function main() {
-  const schema = readFileSync(path.join(__dirname, "schema.sql"), "utf-8");
-  await pool.query(schema);
+  await aplicarEsquema();
   console.log("✅ Esquema aplicado correctamente.");
   await pool.end();
 }

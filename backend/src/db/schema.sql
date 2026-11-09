@@ -312,3 +312,46 @@ CREATE TABLE IF NOT EXISTS potencial_respuestas (                 -- ACTIVO
   comentario         TEXT,
   UNIQUE (evaluacion_id, pregunta_numero)
 );
+
+-- ===========================================================================
+-- PENDIENTES / OBJETIVOS DEL ÁREA                                  -- ACTIVO
+-- Tablero compartido de tareas de RRHH, agrupadas en secciones editables.
+-- Todos los usuarios (cualquier rol) pueden verlo y editarlo.
+-- ===========================================================================
+
+-- Las secciones sugeridas se cargan SOLO la primera vez que se crea la tabla.
+-- Si después se borran o renombran desde la app, no vuelven a aparecer.
+DO $$
+BEGIN
+  IF to_regclass('public.pendientes_secciones') IS NULL THEN
+    CREATE TABLE pendientes_secciones (
+      id          SERIAL PRIMARY KEY,
+      nombre      VARCHAR(80) NOT NULL,
+      orden       INTEGER NOT NULL DEFAULT 0,
+      created_at  TIMESTAMP NOT NULL DEFAULT now()
+    );
+    INSERT INTO pendientes_secciones (nombre, orden) VALUES
+      ('Búsquedas de personal', 1),
+      ('Reemplazos operativos', 2),
+      ('Personal apertura nueva', 3);
+  END IF;
+END $$;
+
+CREATE TABLE IF NOT EXISTS pendientes (
+  id                  SERIAL PRIMARY KEY,
+  seccion_id          INTEGER NOT NULL REFERENCES pendientes_secciones(id) ON DELETE CASCADE,
+  titulo              VARCHAR(200) NOT NULL,
+  detalle             TEXT,
+  estado              VARCHAR(20) NOT NULL DEFAULT 'PENDIENTE'
+                      CHECK (estado IN ('PENDIENTE', 'EN_CURSO', 'HECHO')),
+  prioridad           VARCHAR(10) NOT NULL DEFAULT 'MEDIA'
+                      CHECK (prioridad IN ('ALTA', 'MEDIA', 'BAJA')),
+  responsable_id      INTEGER REFERENCES usuarios(id) ON DELETE SET NULL,
+  fecha_limite        DATE,
+  creado_por_id       INTEGER REFERENCES usuarios(id) ON DELETE SET NULL,
+  actualizado_por_id  INTEGER REFERENCES usuarios(id) ON DELETE SET NULL,
+  completado_at       TIMESTAMP,
+  created_at          TIMESTAMP NOT NULL DEFAULT now(),
+  updated_at          TIMESTAMP NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_pendientes_seccion ON pendientes(seccion_id);
