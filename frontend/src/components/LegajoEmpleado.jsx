@@ -1,11 +1,23 @@
-import { useState } from "react";
+import { Suspense, useState } from "react";
+import { lazyConRecarga } from "../lazyConRecarga.js";
 import ProgressRing from "./ProgressRing.jsx";
-import ComentariosPanel from "./ComentariosPanel.jsx";
-import EvaluacionesPanel from "./EvaluacionesPanel.jsx";
-import SancionesPanel from "./SancionesPanel.jsx";
-import CursosPanel from "./CursosPanel.jsx";
-import UniformesPanel from "./UniformesPanel.jsx";
-import NineBoxEmpleadoPanel from "./NineBoxEmpleadoPanel.jsx";
+
+// Las pestañas del legajo (algunas con gráficos pesados) se descargan recién
+// cuando se usan, así el Resumen aparece enseguida.
+export const cargarPestanias = {
+  comentarios: () => import("./ComentariosPanel.jsx"),
+  evaluaciones: () => import("./EvaluacionesPanel.jsx"),
+  sanciones: () => import("./SancionesPanel.jsx"),
+  cursos: () => import("./CursosPanel.jsx"),
+  uniformes: () => import("./UniformesPanel.jsx"),
+  ninebox: () => import("./NineBoxEmpleadoPanel.jsx"),
+};
+const ComentariosPanel = lazyConRecarga(cargarPestanias.comentarios);
+const EvaluacionesPanel = lazyConRecarga(cargarPestanias.evaluaciones);
+const SancionesPanel = lazyConRecarga(cargarPestanias.sanciones);
+const CursosPanel = lazyConRecarga(cargarPestanias.cursos);
+const UniformesPanel = lazyConRecarga(cargarPestanias.uniformes);
+const NineBoxEmpleadoPanel = lazyConRecarga(cargarPestanias.ninebox);
 import { api } from "../api.js";
 import { formatFecha } from "../dateUtils.js";
 
@@ -258,12 +270,14 @@ export default function LegajoEmpleado({ empleado, onDecisionRegistrada, usuario
         ))}
       </div>
 
+      <Suspense fallback={<div className="loading-state">Cargando…</div>}>
       {tab === "comentarios" && <ComentariosPanel employeeId={empleado.id} />}
       {tab === "evaluaciones" && <EvaluacionesPanel employeeId={empleado.id} puesto={empleado.puesto} />}
       {tab === "sanciones" && <SancionesPanel employeeId={empleado.id} />}
       {tab === "cursos" && <CursosPanel employeeId={empleado.id} />}
       {tab === "uniformes" && <UniformesPanel employeeId={empleado.id} />}
       {tab === "ninebox" && <NineBoxEmpleadoPanel employeeId={empleado.id} />}
+      </Suspense>
 
       {tab === "resumen" && (
       <>

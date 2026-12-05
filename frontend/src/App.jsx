@@ -1,20 +1,47 @@
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { lazyConRecarga } from "./lazyConRecarga.js";
 import { api, setOnUnauthorized } from "./api.js";
-import LegajoEmpleado from "./components/LegajoEmpleado.jsx";
-import DashboardRRHH from "./components/DashboardRRHH.jsx";
+import LegajoEmpleado, { cargarPestanias } from "./components/LegajoEmpleado.jsx";
 import FiltrosPanel, { useEmpleadosFiltrados, FILTROS_VACIOS, ORDEN_OPCIONES, ordenarEmpleados } from "./components/FiltrosPanel.jsx";
 import LoginScreen from "./components/LoginScreen.jsx";
-import UsuariosPanel from "./components/UsuariosPanel.jsx";
-import ImportarPanel from "./components/ImportarPanel.jsx";
-import CompetenciasDictionary from "./components/CompetenciasDictionary.jsx";
-import AlertasPanel from "./components/AlertasPanel.jsx";
-import BajasPanel from "./components/BajasPanel.jsx";
-import NineBoxPanel from "./components/NineBoxPanel.jsx";
-import NineBoxConfigPanel from "./components/NineBoxConfigPanel.jsx";
 import TopNav from "./components/TopNav.jsx";
-import PuestosPanel from "./components/PuestosPanel.jsx";
-import ReporteTallesPanel from "./components/ReporteTallesPanel.jsx";
 import { formatFecha } from "./dateUtils.js";
+
+// Las secciones que no son Legajos se descargan recién cuando se abren (antes
+// la app bajaba todo junto, incluidos gráficos y la librería de Excel, y
+// tardaba más en aparecer la primera pantalla).
+const cargarVistas = {
+  dashboard: () => import("./components/DashboardRRHH.jsx"),
+  usuarios: () => import("./components/UsuariosPanel.jsx"),
+  importar: () => import("./components/ImportarPanel.jsx"),
+  competencias: () => import("./components/CompetenciasDictionary.jsx"),
+  alertas: () => import("./components/AlertasPanel.jsx"),
+  bajas: () => import("./components/BajasPanel.jsx"),
+  ninebox: () => import("./components/NineBoxPanel.jsx"),
+  nineboxConfig: () => import("./components/NineBoxConfigPanel.jsx"),
+  puestos: () => import("./components/PuestosPanel.jsx"),
+  uniformes: () => import("./components/ReporteTallesPanel.jsx"),
+};
+const DashboardRRHH = lazyConRecarga(cargarVistas.dashboard);
+const UsuariosPanel = lazyConRecarga(cargarVistas.usuarios);
+const ImportarPanel = lazyConRecarga(cargarVistas.importar);
+const CompetenciasDictionary = lazyConRecarga(cargarVistas.competencias);
+const AlertasPanel = lazyConRecarga(cargarVistas.alertas);
+const BajasPanel = lazyConRecarga(cargarVistas.bajas);
+const NineBoxPanel = lazyConRecarga(cargarVistas.ninebox);
+const NineBoxConfigPanel = lazyConRecarga(cargarVistas.nineboxConfig);
+const PuestosPanel = lazyConRecarga(cargarVistas.puestos);
+const ReporteTallesPanel = lazyConRecarga(cargarVistas.uniformes);
+
+// Unos segundos después de entrar, se descargan en segundo plano las
+// pestañas del legajo y las demás secciones, para que al abrirlas no haya
+// espera.
+function precargarEnSegundoPlano() {
+  const todo = [...Object.values(cargarPestanias), ...Object.values(cargarVistas)];
+  const correr = () => todo.forEach((f) => f().catch(() => {}));
+  if ("requestIdleCallback" in window) window.requestIdleCallback(correr, { timeout: 8000 });
+  else setTimeout(correr, 3000);
+}
 
 export default function App() {
   const [usuario, setUsuario] = useState(() => api.getUsuarioActual());
@@ -27,6 +54,11 @@ export default function App() {
   const [orden, setOrden] = useState("apellido");
   const [cargando, setCargando] = useState(true);
   const [errorCarga, setErrorCarga] = useState(null);
+  const [cargandoDetalle, setCargandoDetalle] = useState(false);
+  // Legajos ya abiertos: al volver a uno se muestra al instante y se
+  // actualiza en segundo plano.
+  const cacheLegajos = useRef(new Map());
+  const seleccionActual = useRef(null);
 
   async function cargarListado() {
     try {
@@ -46,11 +78,34 @@ export default function App() {
     });
   }, []);
 
-  useEffect(() => { if (usuario) cargarListado(); }, [usuario]);
+  useEffect(() => {
+    if (!usuario) return;
+    cargarListado();
+    precargarEnSegundoPlano();
+  }, [usuario]);
+
+  // Trae el legajo del servidor. Si mientras tanto se eligió a otra persona,
+  // la respuesta vieja se descarta (antes podía quedar a la vista el legajo
+  // equivocado si se hacía clic rápido en varios nombres).
+  async function refrescarDetalle(id) {
+    try {
+      const data = await api.getEmployee(id);
+      cacheLegajos.current.set(id, data);
+      if (seleccionActual.current === id) setDetalle(data);
+    } catch (err) {
+      if (seleccionActual.current === id) setErrorCarga(err.message);
+    } finally {
+      if (seleccionActual.current === id) setCargandoDetalle(false);
+    }
+  }
 
   useEffect(() => {
     if (!seleccionadoId || !usuario) return;
-    api.getEmployee(seleccionadoId).then(setDetalle).catch((err) => setErrorCarga(err.message));
+    seleccionActual.current = seleccionadoId;
+    const enCache = cacheLegajos.current.get(seleccionadoId);
+    setDetalle(enCache || null);
+    setCargandoDetalle(!enCache);
+    refrescarDetalle(seleccionadoId);
   }, [seleccionadoId, usuario]);
 
   const soloFiltrados = useEmpleadosFiltrados(empleados, busqueda, filtros);
@@ -62,6 +117,7 @@ export default function App() {
   }
 
   function cerrarSesion() {
+    cacheLegajos.current.clear();
     api.logout();
     setUsuario(null);
   }
@@ -136,12 +192,13 @@ export default function App() {
         )}
 
         <main className="main">
+          <Suspense fallback={<div className="loading-state">Cargando…</div>}>
           {vista === "dashboard" && <DashboardRRHH />}
           {vista === "usuarios" && usuario.rol === "ADMIN" && <UsuariosPanel />}
-          {vista === "importar" && <ImportarPanel onImportado={cargarListado} />}
+          {vista === "importar" && <ImportarPanel onImportado={() => { cacheLegajos.current.clear(); cargarListado(); }} />}
           {vista === "competencias" && <CompetenciasDictionary />}
           {vista === "puestos" && usuario.rol !== "LIDER" && (
-            <PuestosPanel onRenombrado={() => { cargarListado(); if (seleccionadoId) api.getEmployee(seleccionadoId).then(setDetalle); }} />
+            <PuestosPanel onRenombrado={() => { cacheLegajos.current.clear(); cargarListado(); if (seleccionadoId) refrescarDetalle(seleccionadoId); }} />
           )}
           {vista === "ninebox" && <NineBoxPanel onVerLegajo={(id) => { seleccionar(id); setVista("legajos"); }} />}
           {vista === "ninebox-config" && <NineBoxConfigPanel />}
@@ -157,21 +214,29 @@ export default function App() {
                 </div>
               )}
               {!errorCarga && cargando && <div className="loading-state">Cargando legajos…</div>}
+              {!errorCarga && !cargando && cargandoDetalle && !detalle && (
+                <div className="loading-state">Cargando legajo…</div>
+              )}
               {!errorCarga && !cargando && detalle && (
                 <LegajoEmpleado
                   empleado={detalle}
                   usuario={usuario}
-                  onDecisionRegistrada={() => { cargarListado(); api.getEmployee(seleccionadoId).then(setDetalle); }}
-                  onEliminado={() => { setSeleccionadoId(null); setDetalle(null); cargarListado(); }}
+                  onDecisionRegistrada={() => { cargarListado(); refrescarDetalle(seleccionadoId); }}
+                  onEliminado={() => {
+                    cacheLegajos.current.delete(seleccionadoId);
+                    seleccionActual.current = null;
+                    setSeleccionadoId(null); setDetalle(null); cargarListado();
+                  }}
                 />
               )}
-              {!errorCarga && !cargando && !detalle && (
+              {!errorCarga && !cargando && !detalle && !cargandoDetalle && (
                 <div className="empty-state">
                   {hayBusquedaActiva ? "Elegí un empleado de la lista para ver su legajo." : "Buscá o filtrá para encontrar a alguien."}
                 </div>
               )}
             </>
           )}
+          </Suspense>
         </main>
       </div>
     </div>

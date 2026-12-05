@@ -312,3 +312,14 @@ CREATE TABLE IF NOT EXISTS potencial_respuestas (                 -- ACTIVO
   comentario         TEXT,
   UNIQUE (evaluacion_id, pregunta_numero)
 );
+
+-- ===========================================================================
+-- Índices de rendimiento: búsquedas por empleado en las tablas del legajo.
+-- ===========================================================================
+CREATE INDEX IF NOT EXISTS idx_comentarios_lider_employee ON comentarios_lider(employee_id);
+CREATE INDEX IF NOT EXISTS idx_evaluaciones_desempeno_employee ON evaluaciones_desempeno(employee_id, fecha DESC);
+CREATE INDEX IF NOT EXISTS idx_sanciones_employee ON sanciones(employee_id);
+CREATE INDEX IF NOT EXISTS idx_cursos_employee ON cursos_capacitaciones(employee_id);
+CREATE INDEX IF NOT EXISTS idx_evaluaciones_teoricas_employee ON evaluaciones_teoricas(employee_id);
+CREATE INDEX IF NOT EXISTS idx_evaluacion_competencias_evaluacion ON evaluacion_competencias(evaluacion_id);
+CREATE INDEX IF NOT EXISTS idx_periodo_prueba_employee_fecha ON periodo_prueba_evaluaciones(employee_id, fecha DESC);

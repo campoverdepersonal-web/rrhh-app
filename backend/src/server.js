@@ -1,5 +1,6 @@
 import express from "express";
 import cors from "cors";
+import compression from "compression";
 import dotenv from "dotenv";
 import { employeesRouter } from "./routes/employees.js";
 import { comentariosRouter } from "./routes/comentarios.js";
@@ -25,6 +26,7 @@ import { requireAuth } from "./middleware/auth.js";
 dotenv.config();
 
 const app = express();
+app.use(compression()); // respuestas comprimidas: el listado de empleados pesa ~10 veces menos
 app.use(cors());
 app.use(express.json());
 

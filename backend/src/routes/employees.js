@@ -470,21 +470,18 @@ employeesRouter.get("/:id", async (req, res) => {
   try {
     const { id } = req.params;
 
-    const empleadoResult = await pool.query("SELECT * FROM employees WHERE id = $1", [id]);
+    if (!/^\d+$/.test(String(id))) return res.status(404).json({ error: "Empleado no encontrado" });
+
+    // Las tres consultas se hacen a la vez (antes iban una detrás de otra).
+    const [empleadoResult, historialPuestos, evaluacionesPeriodoPrueba] = await Promise.all([
+      pool.query("SELECT * FROM employees WHERE id = $1", [id]),
+      pool.query(`SELECT * FROM historial_puestos WHERE employee_id = $1 ORDER BY fecha_inicio DESC`, [id]),
+      pool.query(`SELECT * FROM periodo_prueba_evaluaciones WHERE employee_id = $1 ORDER BY fecha DESC`, [id]),
+    ]);
     if (empleadoResult.rows.length === 0) {
       return res.status(404).json({ error: "Empleado no encontrado" });
     }
     const empleado = empleadoResult.rows[0];
-
-    const historialPuestos = await pool.query(
-      `SELECT * FROM historial_puestos WHERE employee_id = $1 ORDER BY fecha_inicio DESC`,
-      [id]
-    );
-
-    const evaluacionesPeriodoPrueba = await pool.query(
-      `SELECT * FROM periodo_prueba_evaluaciones WHERE employee_id = $1 ORDER BY fecha DESC`,
-      [id]
-    );
 
     const ultimaEvaluacion = evaluacionesPeriodoPrueba.rows[0] || null;
     const fechaReferencia = empleado.estado === "BAJA" && empleado.fecha_baja ? new Date(empleado.fecha_baja) : new Date();

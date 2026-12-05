@@ -7,7 +7,112 @@ export const dashboardRouter = Router();
 // GET /api/dashboard/rrhh — KPIs generales para la vista ejecutiva de RRHH.
 dashboardRouter.get("/rrhh", async (req, res) => {
   try {
-    const empleadosResult = await pool.query(`SELECT * FROM employees`);
+    // Todas las consultas del tablero son independientes: se lanzan juntas en
+    // lugar de una detrás de otra (antes eran 14 viajes seguidos a la base).
+    const [
+      empleadosResult,
+      evaluacionesUltimasPP,
+      conEvaluacionSimple,
+      conEvaluacionCompetencias,
+      evalStats,
+      destacados,
+      enRiesgo,
+      cursosStats,
+      sancionesStats,
+      sancionesPorMesYLugarResult,
+      dotacionInicioAnio,
+      dotacionActual,
+      bajasEnAnio,
+      bajasPorSectorYMotivoResult,
+    ] = await Promise.all([
+      pool.query(`SELECT * FROM employees`),
+      pool.query(`SELECT DISTINCT ON (employee_id) employee_id, resultado FROM periodo_prueba_evaluaciones ORDER BY employee_id, fecha DESC`),
+      pool.query(`SELECT DISTINCT employee_id FROM evaluaciones_desempeno`),
+      pool.query(`
+      SELECT DISTINCT ev.employee_id
+      FROM evaluaciones_desempeno ev
+      JOIN evaluacion_competencias ec ON ec.evaluacion_id = ev.id
+    `),
+      pool.query(`
+      SELECT count(*)::int AS total, avg(puntaje_total)::numeric(4,2) AS promedio
+      FROM evaluaciones_desempeno WHERE puntaje_total IS NOT NULL
+    `),
+      pool.query(`
+      SELECT e.id, e.nombre, e.apellido, e.puesto,
+             avg(ed.puntaje_total)::numeric(4,2) AS promedio,
+             count(DISTINCT cl.id) FILTER (WHERE cl.tipo IN ('POSITIVO', 'FELICITACION'))::int AS "comentariosPositivos"
+      FROM employees e
+      LEFT JOIN evaluaciones_desempeno ed ON ed.employee_id = e.id AND ed.puntaje_total IS NOT NULL
+      LEFT JOIN comentarios_lider cl ON cl.employee_id = e.id
+      WHERE e.estado = 'ACTIVO'
+      GROUP BY e.id, e.nombre, e.apellido, e.puesto
+        HAVING avg(ed.puntaje_total) IS NOT NULL
+          OR count(DISTINCT cl.id) FILTER (WHERE cl.tipo IN ('POSITIVO', 'FELICITACION')) >= 3
+      ORDER BY promedio DESC NULLS LAST, "comentariosPositivos" DESC
+      LIMIT 5
+    `),
+      pool.query(`
+      WITH datos AS (
+        SELECT e.id, e.nombre, e.apellido, e.puesto,
+               avg(ed.puntaje_total)::numeric(4,2) AS promedio,
+               (SELECT count(*) FROM sanciones s WHERE s.employee_id = e.id)::int AS sanciones,
+               (SELECT count(*) FROM sanciones s WHERE s.employee_id = e.id
+                  AND s.fecha >= CURRENT_DATE - INTERVAL '3 months')::int AS sanciones_recientes,
+               count(DISTINCT cl.id) FILTER (WHERE cl.tipo IN ('NEGATIVO', 'CORRECTIVO'))::int AS comentarios_negativos
+        FROM employees e
+        LEFT JOIN evaluaciones_desempeno ed ON ed.employee_id = e.id AND ed.puntaje_total IS NOT NULL
+        LEFT JOIN comentarios_lider cl ON cl.employee_id = e.id
+        WHERE e.estado = 'ACTIVO'
+        GROUP BY e.id, e.nombre, e.apellido, e.puesto
+      )
+      SELECT id, nombre, apellido, puesto, promedio, sanciones,
+             sanciones_recientes AS "sancionesRecientes",
+             comentarios_negativos AS "comentariosNegativos"
+      FROM datos
+      WHERE promedio < 6 OR sanciones_recientes >= 1 OR comentarios_negativos >= 2
+      ORDER BY (sanciones_recientes + comentarios_negativos) DESC, promedio ASC NULLS LAST
+      LIMIT 5
+    `),
+      pool.query(`
+      SELECT count(*)::int AS total,
+             count(*) FILTER (WHERE estado = 'COMPLETADO')::int AS completados
+      FROM cursos_capacitaciones
+    `),
+      pool.query(`SELECT count(*)::int AS total FROM sanciones`),
+      pool.query(`
+      SELECT to_char(date_trunc('month', s.fecha), 'YYYY-MM') AS mes,
+             e.lugar_trabajo AS "lugarTrabajo",
+             count(*)::int AS cantidad
+      FROM sanciones s JOIN employees e ON e.id = s.employee_id
+      GROUP BY mes, e.lugar_trabajo
+      ORDER BY mes DESC, cantidad DESC
+    `),
+      pool.query(`
+      SELECT count(*)::int AS total FROM employees
+      WHERE fecha_ingreso <= date_trunc('year', CURRENT_DATE)
+        AND (fecha_baja IS NULL OR fecha_baja > date_trunc('year', CURRENT_DATE))
+    `),
+      pool.query(`SELECT count(*)::int AS total FROM employees WHERE estado != 'BAJA'`),
+      pool.query(`
+      SELECT count(*)::int AS total FROM employees
+      WHERE estado = 'BAJA' AND fecha_baja >= date_trunc('year', CURRENT_DATE) AND fecha_baja <= CURRENT_DATE
+    `),
+      pool.query(`
+      SELECT lugar_trabajo AS "lugarTrabajo", sector, puesto,
+        count(*) FILTER (WHERE motivo_baja ILIKE '%renuncia%')::int AS renuncia,
+        count(*) FILTER (WHERE motivo_baja ILIKE '%per%odo de prueba%')::int AS "finPeriodoPrueba",
+        count(*) FILTER (
+          WHERE motivo_baja IS NULL
+             OR (motivo_baja NOT ILIKE '%renuncia%' AND motivo_baja NOT ILIKE '%per%odo de prueba%')
+        )::int AS otros,
+        count(*)::int AS total
+      FROM employees
+      WHERE estado = 'BAJA'
+      GROUP BY lugar_trabajo, sector, puesto
+      ORDER BY total DESC
+    `),
+    ]);
+
     const empleados = empleadosResult.rows;
     const activos = empleados.filter((e) => e.estado === "ACTIVO");
     const inactivos = empleados.filter((e) => e.estado === "INACTIVO");
@@ -18,9 +123,6 @@ dashboardRouter.get("/rrhh", async (req, res) => {
       puesto: e.puesto,
     }));
 
-    const evaluacionesUltimasPP = await pool.query(
-      `SELECT DISTINCT ON (employee_id) employee_id, resultado FROM periodo_prueba_evaluaciones ORDER BY employee_id, fecha DESC`
-    );
     const evalPPPorEmpleado = Object.fromEntries(
       evaluacionesUltimasPP.rows.map((e) => [e.employee_id, e])
     );
@@ -47,13 +149,7 @@ dashboardRouter.get("/rrhh", async (req, res) => {
     // --- Chequeo de evaluación de desempeño a los 60 y 120 días ---
     // A los 60 días corresponde una evaluación simple (cualquiera cuenta).
     // A los 120, una evaluación con competencias cargadas.
-    const conEvaluacionSimple = await pool.query(`SELECT DISTINCT employee_id FROM evaluaciones_desempeno`);
     const idsConEvaluacionSimple = new Set(conEvaluacionSimple.rows.map((r) => r.employee_id));
-    const conEvaluacionCompetencias = await pool.query(`
-      SELECT DISTINCT ev.employee_id
-      FROM evaluaciones_desempeno ev
-      JOIN evaluacion_competencias ec ON ec.evaluacion_id = ev.id
-    `);
     const idsConEvaluacionCompetencias = new Set(conEvaluacionCompetencias.rows.map((r) => r.employee_id));
 
     function estadoHito(diasTranscurridos, umbral, yaTiene) {
@@ -78,80 +174,16 @@ dashboardRouter.get("/rrhh", async (req, res) => {
       .sort((a, b) => a.diasRestantes - b.diasRestantes);
 
     // --- Evaluaciones de desempeño ---
-    const evalStats = await pool.query(`
-      SELECT count(*)::int AS total, avg(puntaje_total)::numeric(4,2) AS promedio
-      FROM evaluaciones_desempeno WHERE puntaje_total IS NOT NULL
-    `);
 
-    const destacados = await pool.query(`
-      SELECT e.id, e.nombre, e.apellido, e.puesto,
-             avg(ed.puntaje_total)::numeric(4,2) AS promedio,
-             count(DISTINCT cl.id) FILTER (WHERE cl.tipo IN ('POSITIVO', 'FELICITACION'))::int AS "comentariosPositivos"
-      FROM employees e
-      LEFT JOIN evaluaciones_desempeno ed ON ed.employee_id = e.id AND ed.puntaje_total IS NOT NULL
-      LEFT JOIN comentarios_lider cl ON cl.employee_id = e.id
-      WHERE e.estado = 'ACTIVO'
-      GROUP BY e.id, e.nombre, e.apellido, e.puesto
-        HAVING avg(ed.puntaje_total) IS NOT NULL
-          OR count(DISTINCT cl.id) FILTER (WHERE cl.tipo IN ('POSITIVO', 'FELICITACION')) >= 3
-      ORDER BY promedio DESC NULLS LAST, "comentariosPositivos" DESC
-      LIMIT 5
-    `);
 
-    const enRiesgo = await pool.query(`
-      WITH datos AS (
-        SELECT e.id, e.nombre, e.apellido, e.puesto,
-               avg(ed.puntaje_total)::numeric(4,2) AS promedio,
-               (SELECT count(*) FROM sanciones s WHERE s.employee_id = e.id)::int AS sanciones,
-               (SELECT count(*) FROM sanciones s WHERE s.employee_id = e.id
-                  AND s.fecha >= CURRENT_DATE - INTERVAL '3 months')::int AS sanciones_recientes,
-               count(DISTINCT cl.id) FILTER (WHERE cl.tipo IN ('NEGATIVO', 'CORRECTIVO'))::int AS comentarios_negativos
-        FROM employees e
-        LEFT JOIN evaluaciones_desempeno ed ON ed.employee_id = e.id AND ed.puntaje_total IS NOT NULL
-        LEFT JOIN comentarios_lider cl ON cl.employee_id = e.id
-        WHERE e.estado = 'ACTIVO'
-        GROUP BY e.id, e.nombre, e.apellido, e.puesto
-      )
-      SELECT id, nombre, apellido, puesto, promedio, sanciones,
-             sanciones_recientes AS "sancionesRecientes",
-             comentarios_negativos AS "comentariosNegativos"
-      FROM datos
-      WHERE promedio < 6 OR sanciones_recientes >= 1 OR comentarios_negativos >= 2
-      ORDER BY (sanciones_recientes + comentarios_negativos) DESC, promedio ASC NULLS LAST
-      LIMIT 5
-    `);
 
-    const cursosStats = await pool.query(`
-      SELECT count(*)::int AS total,
-             count(*) FILTER (WHERE estado = 'COMPLETADO')::int AS completados
-      FROM cursos_capacitaciones
-    `);
 
-    const sancionesStats = await pool.query(`SELECT count(*)::int AS total FROM sanciones`);
 
     // --- Sanciones por mes y lugar de trabajo (para el drill-down del KPI) ---
-    const sancionesPorMesYLugarResult = await pool.query(`
-      SELECT to_char(date_trunc('month', s.fecha), 'YYYY-MM') AS mes,
-             e.lugar_trabajo AS "lugarTrabajo",
-             count(*)::int AS cantidad
-      FROM sanciones s JOIN employees e ON e.id = s.employee_id
-      GROUP BY mes, e.lugar_trabajo
-      ORDER BY mes DESC, cantidad DESC
-    `);
 
     // --- Rotación % (año actual) ---
     // Fórmula estándar: bajas del período / dotación promedio del período.
     // Dotación promedio = (dotación al inicio del año + dotación actual) / 2.
-    const dotacionInicioAnio = await pool.query(`
-      SELECT count(*)::int AS total FROM employees
-      WHERE fecha_ingreso <= date_trunc('year', CURRENT_DATE)
-        AND (fecha_baja IS NULL OR fecha_baja > date_trunc('year', CURRENT_DATE))
-    `);
-    const dotacionActual = await pool.query(`SELECT count(*)::int AS total FROM employees WHERE estado != 'BAJA'`);
-    const bajasEnAnio = await pool.query(`
-      SELECT count(*)::int AS total FROM employees
-      WHERE estado = 'BAJA' AND fecha_baja >= date_trunc('year', CURRENT_DATE) AND fecha_baja <= CURRENT_DATE
-    `);
     const dInicio = dotacionInicioAnio.rows[0].total;
     const dActual = dotacionActual.rows[0].total;
     const dPromedio = (dInicio + dActual) / 2;
@@ -167,20 +199,6 @@ dashboardRouter.get("/rrhh", async (req, res) => {
     // El motivo es texto libre (lo carga RRHH al dar de baja); se clasifica
     // por palabras clave en 3 categorías. Los casos de "no superó el período
     // de prueba" solo aparecen acá si se cargaron manualmente como Baja.
-    const bajasPorSectorYMotivoResult = await pool.query(`
-      SELECT lugar_trabajo AS "lugarTrabajo", sector, puesto,
-        count(*) FILTER (WHERE motivo_baja ILIKE '%renuncia%')::int AS renuncia,
-        count(*) FILTER (WHERE motivo_baja ILIKE '%per%odo de prueba%')::int AS "finPeriodoPrueba",
-        count(*) FILTER (
-          WHERE motivo_baja IS NULL
-             OR (motivo_baja NOT ILIKE '%renuncia%' AND motivo_baja NOT ILIKE '%per%odo de prueba%')
-        )::int AS otros,
-        count(*)::int AS total
-      FROM employees
-      WHERE estado = 'BAJA'
-      GROUP BY lugar_trabajo, sector, puesto
-      ORDER BY total DESC
-    `);
 
     res.json({
       empleadosActivos: activos.length,
