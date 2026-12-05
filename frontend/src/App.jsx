@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from "react";
 import { api, setOnUnauthorized } from "./api.js";
 import LegajoEmpleado from "./components/LegajoEmpleado.jsx";
 import DashboardRRHH from "./components/DashboardRRHH.jsx";
-import ComparativosDashboard from "./components/ComparativosDashboard.jsx";
 import FiltrosPanel, { useEmpleadosFiltrados, FILTROS_VACIOS, ORDEN_OPCIONES, ordenarEmpleados } from "./components/FiltrosPanel.jsx";
 import LoginScreen from "./components/LoginScreen.jsx";
 import UsuariosPanel from "./components/UsuariosPanel.jsx";
@@ -15,7 +14,6 @@ import NineBoxConfigPanel from "./components/NineBoxConfigPanel.jsx";
 import TopNav from "./components/TopNav.jsx";
 import PuestosPanel from "./components/PuestosPanel.jsx";
 import ReporteTallesPanel from "./components/ReporteTallesPanel.jsx";
-import PendientesPanel from "./components/PendientesPanel.jsx";
 import { formatFecha } from "./dateUtils.js";
 
 export default function App() {
@@ -139,7 +137,6 @@ export default function App() {
 
         <main className="main">
           {vista === "dashboard" && <DashboardRRHH />}
-          {vista === "comparativos" && <ComparativosDashboard />}
           {vista === "usuarios" && usuario.rol === "ADMIN" && <UsuariosPanel />}
           {vista === "importar" && <ImportarPanel onImportado={cargarListado} />}
           {vista === "competencias" && <CompetenciasDictionary />}
@@ -149,7 +146,6 @@ export default function App() {
           {vista === "ninebox" && <NineBoxPanel onVerLegajo={(id) => { seleccionar(id); setVista("legajos"); }} />}
           {vista === "ninebox-config" && <NineBoxConfigPanel />}
           {vista === "alertas" && <AlertasPanel />}
-          {vista === "pendientes" && <PendientesPanel usuario={usuario} />}
           {vista === "uniformes" && <ReporteTallesPanel onVerLegajo={(id) => { seleccionar(id); setVista("legajos"); }} />}
           {vista === "bajas" && <BajasPanel usuario={usuario} />}
           {vista === "legajos" && (

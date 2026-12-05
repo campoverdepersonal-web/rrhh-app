@@ -1,18 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  Contact, LayoutDashboard, GitCompare, TriangleAlert, UserMinus,
-  Settings, Upload, BookOpen, UserCog, ChevronDown, LogOut, Grid3x3, SlidersHorizontal, Briefcase, Shirt, ClipboardList,
+  Contact, LayoutDashboard, TriangleAlert, UserMinus,
+  Settings, Upload, BookOpen, UserCog, ChevronDown, LogOut, Grid3x3, SlidersHorizontal, Briefcase, Shirt,
 } from "lucide-react";
 
 const PRINCIPALES = [
   { id: "legajos", label: "Legajos", Icon: Contact },
   { id: "dashboard", label: "Dashboard RRHH", Icon: LayoutDashboard },
-  { id: "comparativos", label: "Comparativos", Icon: GitCompare },
   { id: "ninebox", label: "Nine Box", Icon: Grid3x3 },
   { id: "alertas", label: "Alertas", Icon: TriangleAlert },
   { id: "bajas", label: "Bajas", Icon: UserMinus },
   { id: "uniformes", label: "Uniformes", Icon: Shirt },
-  { id: "pendientes", label: "Pendientes", Icon: ClipboardList },
 ];
 
 export default function TopNav({ vista, setVista, usuario, cerrarSesion }) {

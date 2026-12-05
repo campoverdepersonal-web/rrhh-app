@@ -19,7 +19,6 @@ import { importarUniformesRouter } from "./routes/importarUniformes.js";
 import { nineBoxRouter, nineBoxEmpleadoRouter } from "./routes/nineBox.js";
 import { importarNineBoxRouter } from "./routes/importarNineBox.js";
 import { puestosRouter } from "./routes/puestos.js";
-import { pendientesRouter } from "./routes/pendientes.js";
 import { aplicarEsquema } from "./db/aplicarEsquema.js";
 import { requireAuth } from "./middleware/auth.js";
 
@@ -50,7 +49,6 @@ app.use("/api/uniformes", requireAuth, catalogoRouter);
 app.use("/api/alertas", requireAuth, alertasRouter);
 app.use("/api/historial", requireAuth, historialRouter);
 app.use("/api/puestos", requireAuth, puestosRouter);
-app.use("/api/pendientes", requireAuth, pendientesRouter);
 app.use("/api/employees", requireAuth, importarEvaluacionesCompetenciasRouter);
 
 app.use((req, res) => res.status(404).json({ error: "No encontrado" }));
