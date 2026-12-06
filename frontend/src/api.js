@@ -7,12 +7,55 @@ function getToken() {
   return localStorage.getItem("rrhh_token");
 }
 
-async function request(path, options = {}) {
+// ---------------------------------------------------------------------------
+// Reintentos automáticos. Cuando el servidor de Render estuvo un rato sin uso
+// se "duerme" y tarda hasta un minuto en volver; mientras tanto el navegador
+// recibe "Failed to fetch" o un error 502/503. En vez de rendirse al primer
+// intento, las consultas se reintentan durante ~1 minuto y la app muestra un
+// aviso de "conectando".
+// Solo se reintentan las lecturas (GET) y el login: un guardado que falló a
+// mitad de camino no se repite solo, para no cargar algo dos veces.
+// ---------------------------------------------------------------------------
+const ESPERAS_REINTENTO = [1500, 3000, 5000, 8000, 10000, 12000, 15000, 15000]; // ~70 s en total
+const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
+
+let reintentandoAhora = 0;
+let onConexionLenta = () => {};
+export function setOnConexionLenta(fn) { onConexionLenta = fn; }
+function marcarReintento(delta) {
+  reintentandoAhora = Math.max(0, reintentandoAhora + delta);
+  onConexionLenta(reintentandoAhora > 0);
+}
+
+export const MENSAJE_SIN_CONEXION =
+  "No se pudo conectar con el servidor. Puede que se esté reiniciando o que haya un problema de internet.";
+
+async function request(path, { reintentar, ...options } = {}) {
   const headers = { ...(options.headers || {}) };
   const token = getToken();
   if (token) headers.Authorization = `Bearer ${token}`;
 
-  const res = await fetch(`${BASE}${path}`, { ...options, headers });
+  const metodo = (options.method || "GET").toUpperCase();
+  const reintentable = metodo === "GET" || reintentar === true;
+  let res;
+  let reintentando = false;
+  try {
+    for (let intento = 0; ; intento++) {
+      try {
+        res = await fetch(`${BASE}${path}`, { ...options, headers });
+      } catch {
+        res = null; // sin respuesta: servidor despertando o sin internet
+      }
+      const servidorNoListo = !res || [502, 503, 504].includes(res.status);
+      if (!servidorNoListo || !reintentable || intento >= ESPERAS_REINTENTO.length) break;
+      if (!reintentando) { reintentando = true; marcarReintento(+1); }
+      await esperar(ESPERAS_REINTENTO[intento]);
+    }
+  } finally {
+    if (reintentando) marcarReintento(-1);
+  }
+
+  if (!res || [502, 503, 504].includes(res.status)) throw new Error(MENSAJE_SIN_CONEXION);
 
   if (res.status === 401) {
     onUnauthorized();
@@ -44,6 +87,7 @@ export const api = {
   // --- Autenticación ---
   login: async (email, password) => {
     const data = await request("/auth/login", {
+      reintentar: true, // seguro de repetir: no modifica nada
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email, password }),

@@ -770,3 +770,29 @@ button, input, select {
 @media (max-width: 1240px) {
   .topnav-account-name { display: none; }
 }
+
+/* Aviso mientras el servidor se despierta (reintentos automáticos) */
+.aviso-conexion {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: var(--color-amber-soft);
+  border-bottom: 1px solid #EBCE93;
+  color: #7A5000;
+  font-size: 0.86rem;
+  padding: 9px 16px;
+  text-align: center;
+}
+.aviso-conexion-punto {
+  width: 9px; height: 9px;
+  border-radius: 50%;
+  background: var(--color-amber);
+  flex-shrink: 0;
+  animation: aviso-latido 1.2s ease-in-out infinite;
+}
+@keyframes aviso-latido { 50% { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { .aviso-conexion-punto { animation: none; } }

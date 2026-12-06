@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { lazyConRecarga } from "./lazyConRecarga.js";
-import { api, setOnUnauthorized } from "./api.js";
+import { api, setOnUnauthorized, setOnConexionLenta } from "./api.js";
 import LegajoEmpleado, { cargarPestanias } from "./components/LegajoEmpleado.jsx";
 import FiltrosPanel, { useEmpleadosFiltrados, FILTROS_VACIOS, ORDEN_OPCIONES, ordenarEmpleados } from "./components/FiltrosPanel.jsx";
 import LoginScreen from "./components/LoginScreen.jsx";
@@ -55,6 +55,8 @@ export default function App() {
   const [cargando, setCargando] = useState(true);
   const [errorCarga, setErrorCarga] = useState(null);
   const [cargandoDetalle, setCargandoDetalle] = useState(false);
+  const [errorDetalle, setErrorDetalle] = useState(null);
+  const [conexionLenta, setConexionLenta] = useState(false);
   // Legajos ya abiertos: al volver a uno se muestra al instante y se
   // actualiza en segundo plano.
   const cacheLegajos = useRef(new Map());
@@ -64,12 +66,15 @@ export default function App() {
     try {
       const data = await api.listEmployees();
       setEmpleados(data);
+      setErrorCarga(null);
     } catch (err) {
       setErrorCarga(err.message);
     } finally {
       setCargando(false);
     }
   }
+
+  useEffect(() => { setOnConexionLenta(setConexionLenta); }, []);
 
   useEffect(() => {
     setOnUnauthorized(() => {
@@ -91,9 +96,11 @@ export default function App() {
     try {
       const data = await api.getEmployee(id);
       cacheLegajos.current.set(id, data);
-      if (seleccionActual.current === id) setDetalle(data);
+      if (seleccionActual.current === id) { setDetalle(data); setErrorDetalle(null); }
     } catch (err) {
-      if (seleccionActual.current === id) setErrorCarga(err.message);
+      // Si ya se estaba mostrando una versión guardada del legajo, se deja
+      // a la vista; si no, se muestra el error con opción de reintentar.
+      if (seleccionActual.current === id && !cacheLegajos.current.has(id)) setErrorDetalle(err.message);
     } finally {
       if (seleccionActual.current === id) setCargandoDetalle(false);
     }
@@ -104,6 +111,7 @@ export default function App() {
     seleccionActual.current = seleccionadoId;
     const enCache = cacheLegajos.current.get(seleccionadoId);
     setDetalle(enCache || null);
+    setErrorDetalle(null);
     setCargandoDetalle(!enCache);
     refrescarDetalle(seleccionadoId);
   }, [seleccionadoId, usuario]);
@@ -113,7 +121,12 @@ export default function App() {
   const hayBusquedaActiva = busqueda.trim() !== "" || Object.values(filtros).some(Boolean);
 
   if (!usuario) {
-    return <LoginScreen onLogin={setUsuario} />;
+    return (
+      <>
+        {conexionLenta && <AvisoConexion />}
+        <LoginScreen onLogin={setUsuario} />
+      </>
+    );
   }
 
   function cerrarSesion() {
@@ -131,6 +144,7 @@ export default function App() {
   return (
     <div className="app-frame">
       <TopNav vista={vista} setVista={setVista} usuario={usuario} cerrarSesion={cerrarSesion} />
+      {conexionLenta && <AvisoConexion />}
 
       <div className={vista === "legajos" ? "app-body con-sidebar" : "app-body"}>
         {vista === "legajos" && (
@@ -149,7 +163,9 @@ export default function App() {
                   Buscá un nombre o legajo, o usá los filtros, para ver empleados.
                 </p>
                 <p className="muted" style={{ fontSize: "0.78rem", marginTop: 10 }}>
-                  {activosCount} empleado{activosCount !== 1 ? "s" : ""} activo{activosCount !== 1 ? "s" : ""} en la nómina.
+                  {cargando || errorCarga
+                    ? "Cargando nómina…"
+                    : `${activosCount} empleado${activosCount !== 1 ? "s" : ""} activo${activosCount !== 1 ? "s" : ""} en la nómina.`}
                 </p>
               </div>
             )}
@@ -209,12 +225,28 @@ export default function App() {
             <>
               {errorCarga && (
                 <div className="empty-state">
-                  No se pudo conectar con la API ({errorCarga}). Verificá que el backend esté corriendo en
-                  <code> http://localhost:4000</code> y que la base de datos esté inicializada.
+                  <p style={{ margin: "0 0 14px" }}>{errorCarga}</p>
+                  <button
+                    className="btn-primary"
+                    onClick={() => { setErrorCarga(null); setCargando(true); cargarListado(); if (seleccionadoId) refrescarDetalle(seleccionadoId); }}
+                  >
+                    Reintentar
+                  </button>
+                </div>
+              )}
+              {!errorCarga && !cargando && errorDetalle && !detalle && (
+                <div className="empty-state">
+                  <p style={{ margin: "0 0 14px" }}>{errorDetalle}</p>
+                  <button
+                    className="btn-primary"
+                    onClick={() => { setErrorDetalle(null); setCargandoDetalle(true); refrescarDetalle(seleccionadoId); }}
+                  >
+                    Reintentar
+                  </button>
                 </div>
               )}
               {!errorCarga && cargando && <div className="loading-state">Cargando legajos…</div>}
-              {!errorCarga && !cargando && cargandoDetalle && !detalle && (
+              {!errorCarga && !cargando && cargandoDetalle && !detalle && !errorDetalle && (
                 <div className="loading-state">Cargando legajo…</div>
               )}
               {!errorCarga && !cargando && detalle && (
@@ -229,7 +261,7 @@ export default function App() {
                   }}
                 />
               )}
-              {!errorCarga && !cargando && !detalle && !cargandoDetalle && (
+              {!errorCarga && !cargando && !detalle && !cargandoDetalle && !errorDetalle && (
                 <div className="empty-state">
                   {hayBusquedaActiva ? "Elegí un empleado de la lista para ver su legajo." : "Buscá o filtrá para encontrar a alguien."}
                 </div>
@@ -239,6 +271,15 @@ export default function App() {
           </Suspense>
         </main>
       </div>
+    </div>
+  );
+}
+
+function AvisoConexion() {
+  return (
+    <div className="aviso-conexion" role="status">
+      <span className="aviso-conexion-punto" aria-hidden="true" />
+      Conectando con el servidor… Si estuvo un rato sin uso puede tardar hasta un minuto en responder. No hace falta recargar la página.
     </div>
   );
 }
