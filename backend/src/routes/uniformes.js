@@ -11,6 +11,7 @@ export const CATALOGO_PRENDAS = {
   "Buzo Polar": ["Blanco", "Azul"],
   "Pantalón Náutico": ["Blanco", "Azul"],
   "Pantalón Cargo": ["Blanco", "Camel", "Negro"],
+  "Bermuda": ["Camel"],
   "Faja Lumbar": [],
   "Borcegos": ["Blancos", "Negros"],
   "Botas de Goma": ["Blancas"],
@@ -32,7 +33,7 @@ export const CATALOGO_PRENDAS = {
   "Campera Acetato": ["Blanca"],
 };
 
-export const CATALOGO_MARCAS = ["OMBU", "BX", "DPS", "Beato", "Mingo", "Calfor Pampeana", "Promo Textil", "Mauro Sergio"];
+export const CATALOGO_MARCAS = ["OMBU", "BX", "DPS", "Beato", "Mingo", "Calfor Pampeana", "Promo Textil", "Mauro Sergio", "Far West"];
 
 // Umbral de alerta (días desde la entrega). Por ahora igual para todas las
 // prendas — a futuro se puede definir por tipo_prenda.
@@ -55,7 +56,7 @@ catalogoRouter.get("/reporte-talles", async (req, res) => {
     const { rows } = await pool.query(`
       SELECT e.id, e.legajo, e.nombre, e.apellido, e.puesto, e.sector, e.lugar_trabajo,
              (t.id IS NOT NULL) AS tiene_talles,
-             t.remera, t.buzo, t.pantalon_nautico, t.pantalon_cargo, t.calzado, t.faja
+             t.remera, t.buzo, t.pantalon_nautico, t.pantalon_cargo, t.bermuda, t.calzado, t.faja
       FROM employees e
       LEFT JOIN talles_uniforme t ON t.employee_id = e.id
       WHERE e.estado = 'ACTIVO'
@@ -72,7 +73,7 @@ catalogoRouter.get("/reporte-talles", async (req, res) => {
       tieneTalles: r.tiene_talles,
       talles: {
         remera: r.remera, buzo: r.buzo, pantalonNautico: r.pantalon_nautico,
-        pantalonCargo: r.pantalon_cargo, calzado: r.calzado, faja: r.faja,
+        pantalonCargo: r.pantalon_cargo, bermuda: r.bermuda, calzado: r.calzado, faja: r.faja,
       },
     })));
   } catch (err) {
@@ -99,17 +100,22 @@ uniformesRouter.get("/talles-uniforme", async (req, res) => {
 uniformesRouter.put("/talles-uniforme", async (req, res) => {
   try {
     const { employeeId } = req.params;
-    const { remera, buzo, pantalonNautico, pantalonCargo, calzado, faja } = req.body;
+    const { remera, buzo, pantalonNautico, pantalonCargo, bermuda, calzado, faja } = req.body;
+    // Si el pedido no trae "bermuda" (por ejemplo, desde una pestaña abierta
+    // antes de la actualización), se conserva el valor que ya tenía.
+    const traeBermuda = bermuda !== undefined;
 
     const { rows } = await pool.query(
-      `INSERT INTO talles_uniforme (employee_id, remera, buzo, pantalon_nautico, pantalon_cargo, calzado, faja)
-       VALUES ($1,$2,$3,$4,$5,$6,$7)
+      `INSERT INTO talles_uniforme (employee_id, remera, buzo, pantalon_nautico, pantalon_cargo, bermuda, calzado, faja)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
        ON CONFLICT (employee_id) DO UPDATE SET
          remera = EXCLUDED.remera, buzo = EXCLUDED.buzo,
          pantalon_nautico = EXCLUDED.pantalon_nautico, pantalon_cargo = EXCLUDED.pantalon_cargo,
+         bermuda = CASE WHEN $9 THEN EXCLUDED.bermuda ELSE talles_uniforme.bermuda END,
          calzado = EXCLUDED.calzado, faja = EXCLUDED.faja, updated_at = now()
        RETURNING *`,
-      [employeeId, limpiar(remera), limpiar(buzo), limpiar(pantalonNautico), limpiar(pantalonCargo), limpiar(calzado), limpiar(faja)]
+      [employeeId, limpiar(remera), limpiar(buzo), limpiar(pantalonNautico), limpiar(pantalonCargo), limpiar(bermuda),
+       limpiar(calzado), limpiar(faja), traeBermuda]
     );
     res.json(serializeTalles(rows[0]));
   } catch (err) {
@@ -129,6 +135,7 @@ function serializeTalles(row) {
     buzo: row.buzo,
     pantalonNautico: row.pantalon_nautico,
     pantalonCargo: row.pantalon_cargo,
+    bermuda: row.bermuda,
     calzado: row.calzado,
     faja: row.faja,
     updatedAt: row.updated_at,

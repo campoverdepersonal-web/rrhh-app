@@ -218,6 +218,8 @@ CREATE TABLE IF NOT EXISTS talles_uniforme (                      -- ACTIVO
   faja               VARCHAR(10),
   updated_at         TIMESTAMP NOT NULL DEFAULT now()
 );
+-- Bermuda (talle en número, igual que el pantalón cargo)
+ALTER TABLE talles_uniforme ADD COLUMN IF NOT EXISTS bermuda VARCHAR(10);
 
 CREATE TABLE IF NOT EXISTS entregas_uniforme (                    -- ACTIVO
   id                 SERIAL PRIMARY KEY,

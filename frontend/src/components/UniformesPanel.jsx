@@ -7,6 +7,7 @@ const CAMPOS_TALLES = [
   { key: "buzo", label: "Buzo" },
   { key: "pantalonNautico", label: "Pantalón náutico" },
   { key: "pantalonCargo", label: "Pantalón cargo" },
+  { key: "bermuda", label: "Bermuda" },
   { key: "calzado", label: "Calzado" },
   { key: "faja", label: "Faja" },
 ];
@@ -69,6 +70,7 @@ function TallesPanel({ employeeId, talles, onGuardado }) {
   const [form, setForm] = useState({
     remera: talles?.remera || "", buzo: talles?.buzo || "",
     pantalonNautico: talles?.pantalonNautico || "", pantalonCargo: talles?.pantalonCargo || "",
+    bermuda: talles?.bermuda || "",
     calzado: talles?.calzado || "", faja: talles?.faja || "",
   });
   const [enviando, setEnviando] = useState(false);
@@ -78,6 +80,7 @@ function TallesPanel({ employeeId, talles, onGuardado }) {
     setForm({
       remera: talles?.remera || "", buzo: talles?.buzo || "",
       pantalonNautico: talles?.pantalonNautico || "", pantalonCargo: talles?.pantalonCargo || "",
+    bermuda: talles?.bermuda || "",
       calzado: talles?.calzado || "", faja: talles?.faja || "",
     });
     setEditando(true);

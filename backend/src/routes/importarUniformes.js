@@ -36,7 +36,9 @@ async function mapaLegajoAId() {
 
 // ---------------------------------------------------------------------------
 // POST /api/employees/importar-talles-uniforme
-// Columnas: Legajo, Remera, Buzo, Pantalón náutico, Pantalón cargo, Calzado, Faja
+// Columnas: Legajo, Remera, Buzo, Pantalón náutico, Pantalón cargo, Bermuda, Calzado, Faja
+// La columna Bermuda es opcional: si el archivo no la tiene (plantillas
+// anteriores), se conserva el talle de bermuda que ya estaba cargado.
 // ---------------------------------------------------------------------------
 importarUniformesRouter.post("/importar-talles-uniforme", upload.single("archivo"), async (req, res) => {
   try {
@@ -52,6 +54,7 @@ importarUniformesRouter.post("/importar-talles-uniforme", upload.single("archivo
 
     const legajoAId = await mapaLegajoAId();
     const resultado = { actualizados: 0, errores: [] };
+    const traeBermuda = Object.keys(filas[0]).some((k) => k.trim().toLowerCase() === "bermuda");
 
     for (let i = 0; i < filas.length; i++) {
       const numeroFila = i + 2;
@@ -66,17 +69,19 @@ importarUniformesRouter.post("/importar-talles-uniforme", upload.single("archivo
       const buzo = limpiar(buscar(filas[i], "buzo"));
       const pantalonNautico = limpiar(buscar(filas[i], "pantalón náutico", "pantalon nautico"));
       const pantalonCargo = limpiar(buscar(filas[i], "pantalón cargo", "pantalon cargo"));
+      const bermuda = traeBermuda ? limpiar(buscar(filas[i], "bermuda")) : null;
       const calzado = limpiar(buscar(filas[i], "calzado"));
       const faja = limpiar(buscar(filas[i], "faja"));
 
       await pool.query(
-        `INSERT INTO talles_uniforme (employee_id, remera, buzo, pantalon_nautico, pantalon_cargo, calzado, faja)
-         VALUES ($1,$2,$3,$4,$5,$6,$7)
+        `INSERT INTO talles_uniforme (employee_id, remera, buzo, pantalon_nautico, pantalon_cargo, bermuda, calzado, faja)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
          ON CONFLICT (employee_id) DO UPDATE SET
            remera = EXCLUDED.remera, buzo = EXCLUDED.buzo,
            pantalon_nautico = EXCLUDED.pantalon_nautico, pantalon_cargo = EXCLUDED.pantalon_cargo,
+           bermuda = CASE WHEN $9 THEN EXCLUDED.bermuda ELSE talles_uniforme.bermuda END,
            calzado = EXCLUDED.calzado, faja = EXCLUDED.faja, updated_at = now()`,
-        [employeeId, remera, buzo, pantalonNautico, pantalonCargo, calzado, faja]
+        [employeeId, remera, buzo, pantalonNautico, pantalonCargo, bermuda, calzado, faja, traeBermuda]
       );
       resultado.actualizados++;
     }

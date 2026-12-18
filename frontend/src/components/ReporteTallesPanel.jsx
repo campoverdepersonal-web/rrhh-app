@@ -10,6 +10,7 @@ const PRENDAS = [
   { key: "buzo", label: "Buzo" },
   { key: "pantalonNautico", label: "Pantalón náutico" },
   { key: "pantalonCargo", label: "Pantalón cargo" },
+  { key: "bermuda", label: "Bermuda" },
   { key: "calzado", label: "Calzado" },
   { key: "faja", label: "Faja" },
 ];

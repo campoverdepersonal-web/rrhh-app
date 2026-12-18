@@ -134,10 +134,10 @@ const TIPOS = [
     label: "Talles de uniforme",
     titulo: "Importar talles de uniforme",
     descripcion: "Una fila por empleado. Si el Legajo ya tiene talles cargados, se actualizan.",
-    columnas: ["Legajo — debe existir en el sistema", "Remera, Buzo, Pantalón náutico, Pantalón cargo, Calzado, Faja — usar \"N/C\" si no corresponde"],
+    columnas: ["Legajo — debe existir en el sistema", "Remera, Buzo, Pantalón náutico, Pantalón cargo, Bermuda, Calzado, Faja — usar \"N/C\" si no corresponde"],
     plantilla: () => descargarPlantilla("plantilla-talles-uniforme.xlsx", "Talles", [
-      { "Legajo": "L-0001", "Remera": "M", "Buzo": "L", "Pantalón náutico": "42", "Pantalón cargo": "42", "Calzado": "39", "Faja": "N/C" },
-    ], [10, 10, 10, 16, 16, 10, 10]),
+      { "Legajo": "L-0001", "Remera": "M", "Buzo": "L", "Pantalón náutico": "42", "Pantalón cargo": "42", "Bermuda": "42", "Calzado": "39", "Faja": "N/C" },
+    ], [10, 10, 10, 16, 16, 10, 10, 10]),
     importar: api.importarTallesUniforme,
     resultadoActualizarPuesto: true,
   },
