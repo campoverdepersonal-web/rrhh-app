@@ -1,11 +1,21 @@
 import { useEffect, useState } from "react";
+
+// Cantidad de casos que se ven en cada cuadro antes de "Ver todos".
+const LIMITE_VISIBLE = 5;
+const ddmmaaaa = (iso) => (iso ? iso.split("-").reverse().join("/") : "");
+const COLOR_PROXIMA = { SUSPENSION: "red", APERCIBIMIENTO: "amber", LLAMADO_ATENCION: "neutral" };
 import { api } from "../api.js";
 
 const SECCIONES = [
   { key: "sinEvaluacionReciente", titulo: "Sin evaluación reciente", emoji: "🕓", color: "amber",
     descripcion: (c) => `Personal efectivo: +${c.diasSinEvaluacionEfectivo} días. En período de prueba: +${c.diasSinEvaluacionPrueba} días. O nunca evaluados.` },
   { key: "sancionesAcumuladas", titulo: "Sanciones acumuladas", emoji: "🚩", color: "red",
-    descripcion: (c) => `${c.umbralSancionesAcumuladas}+ sanciones en los últimos ${c.diasSancionesRecientes} días.` },
+    descripcion: (c) =>
+      `Escala: 3 llamados de atención → 3 apercibimientos → suspensión sin goce de haberes. ` +
+      `Ciclo móvil de ${c.sancionesMesesCiclo} meses desde la primera sanción; se reinicia al vencer o al llegar a la suspensión. ` +
+      (c.hoy < c.sancionesFechaInicio
+        ? `Empieza a contar el ${ddmmaaaa(c.sancionesFechaInicio)}.`
+        : `Cuenta sanciones desde el ${ddmmaaaa(c.sancionesFechaInicio)}.`) },
   { key: "bajaDesempeno", titulo: "Baja de desempeño", emoji: "📉", color: "red",
     descripcion: (c) => `Cayó ${c.caidaDesempenoPuntos}+ puntos entre sus últimas dos evaluaciones.` },
   { key: "cursosIncompletos", titulo: "Cursos sin completar", emoji: "🎓", color: "amber",
@@ -16,8 +26,9 @@ const SECCIONES = [
     descripcion: (c) => `Promedio ≥ ${c.umbralPromocionPromedio}, sin sanciones, ${Math.floor(c.diasAntiguedadPromocion / 365)}+ año(s) de antigüedad.` },
 ];
 
-export default function AlertasPanel() {
+export default function AlertasPanel({ onVerLegajo }) {
   const [datos, setDatos] = useState(null);
+  const [expandidas, setExpandidas] = useState({});
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState(null);
 
@@ -43,20 +54,37 @@ export default function AlertasPanel() {
         {SECCIONES.map((s) => {
           const items = datos[s.key];
           return (
-            <div className="panel" key={s.key}>
+            <div className="panel alerta-cuadro" key={s.key}>
               <h2>{s.emoji} {s.titulo} {items.length > 0 && <span className="muted" style={{ fontWeight: 400, fontSize: "0.8rem" }}>· {items.length}</span>}</h2>
               <p className="muted" style={{ fontSize: "0.78rem", marginTop: -4 }}>{s.descripcion(datos.configuracion)}</p>
               {items.length === 0 ? (
-                <p className="muted" style={{ fontSize: "0.85rem" }}>Sin casos por ahora.</p>
+                <p className="muted" style={{ fontSize: "0.85rem", margin: "6px 0 0" }}>Sin casos por ahora.</p>
               ) : (
-                items.map((it) => (
-                  <div className="history-row" key={it.id}>
-                    <span>{it.nombre} <span className="muted">— {it.puesto}</span></span>
-                    <span className={`status-pill ${s.color}`} style={{ fontSize: "0.72rem", padding: "3px 9px", textAlign: "right", maxWidth: 220 }}>
-                      {it.detalle}
-                    </span>
-                  </div>
-                ))
+                <>
+                  {(expandidas[s.key] ? items : items.slice(0, LIMITE_VISIBLE)).map((it) => (
+                    <div className="alerta-fila" key={it.id}>
+                      <div className="alerta-persona">
+                        <button className="alerta-nombre" onClick={() => onVerLegajo?.(it.id)} title="Ver legajo">
+                          {it.nombre}
+                        </button>
+                        <span className="muted"> — {it.puesto}</span>
+                        {it.resumen && <div className="alerta-resumen">{it.resumen}</div>}
+                        {it.avisos?.map((a, k) => <div className="alerta-aviso" key={k}>⚠️ {a}</div>)}
+                      </div>
+                      <span className={`status-pill ${it.proxima ? COLOR_PROXIMA[it.proxima] : s.color} alerta-pill`}>
+                        {it.detalle}
+                      </span>
+                    </div>
+                  ))}
+                  {items.length > LIMITE_VISIBLE && (
+                    <button
+                      className="link-button alerta-ver-mas"
+                      onClick={() => setExpandidas((e) => ({ ...e, [s.key]: !e[s.key] }))}
+                    >
+                      {expandidas[s.key] ? "Ver menos ▲" : `Ver todos (${items.length}) ▼`}
+                    </button>
+                  )}
+                </>
               )}
             </div>
           );

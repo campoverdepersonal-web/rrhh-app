@@ -811,3 +811,36 @@ button, input, select {
 /* Bajas: lista con buscador fijo arriba y scroll propio */
 .bajas-lista { max-height: calc(100vh - 190px); overflow-y: auto; }
 .bajas-lista .employee-search { position: sticky; top: -20px; z-index: 1; width: 100%; box-sizing: border-box; }
+
+/* Alertas: cuadros compactos */
+.alerta-cuadro { padding: 16px 18px; }
+.alerta-cuadro h2 { margin-bottom: 4px; }
+.alerta-fila {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 7px 0;
+  border-top: 1px solid var(--color-border);
+  font-size: 0.85rem;
+}
+.alerta-persona { min-width: 0; line-height: 1.35; }
+.alerta-nombre {
+  background: none; border: none; padding: 0; cursor: pointer;
+  font: inherit; font-weight: 600; color: var(--color-ink); text-align: left;
+}
+.alerta-nombre:hover { text-decoration: underline; text-underline-offset: 2px; }
+.alerta-resumen { font-size: 0.76rem; color: var(--color-ink-soft); margin-top: 2px; }
+.alerta-aviso { font-size: 0.74rem; color: var(--color-red); margin-top: 3px; }
+.alerta-pill {
+  font-size: 0.7rem;
+  padding: 3px 9px;
+  text-align: right;
+  white-space: normal;
+  line-height: 1.3;
+  max-width: 45%;
+  flex-shrink: 0;
+}
+.alerta-fila { overflow-wrap: anywhere; }
+.status-pill.neutral { background: var(--color-bg, #F1EFE8); color: var(--color-ink-soft); border: 1px solid var(--color-border); }
+.alerta-ver-mas { display: block; margin-top: 8px; font-size: 0.8rem; }

@@ -212,7 +212,7 @@ export default function App() {
           {vista === "puestos" && usuario.rol !== "LIDER" && (
             <PuestosPanel onRenombrado={() => { cacheLegajos.current.clear(); cargarListado(); if (seleccionadoId) refrescarDetalle(seleccionadoId); }} />
           )}
-          {vista === "alertas" && <AlertasPanel />}
+          {vista === "alertas" && <AlertasPanel onVerLegajo={(id) => { seleccionar(id); setVista("legajos"); }} />}
           {vista === "uniformes" && <ReporteTallesPanel onVerLegajo={(id) => { seleccionar(id); setVista("legajos"); }} />}
           {vista === "bajas" && <BajasPanel usuario={usuario} />}
           {vista === "legajos" && (

@@ -1,6 +1,9 @@
 import { Router } from "express";
 import { pool } from "../db/pool.js";
 import { calcularPeriodoPrueba } from "../services/periodoPrueba.js";
+import {
+  calcularEscalaSanciones, FECHA_INICIO_ACUMULACION, MESES_CICLO, NOMBRE_SANCION,
+} from "../services/escalaSanciones.js";
 
 export const alertasRouter = Router();
 
@@ -10,8 +13,8 @@ export const alertasRouter = Router();
 // ---------------------------------------------------------------------------
 const DIAS_SIN_EVALUACION_EFECTIVO = 120;  // "no fue evaluado" — personal efectivo
 const DIAS_SIN_EVALUACION_PRUEBA = 60;     // "no fue evaluado" — todavía en período de prueba
-const DIAS_SANCIONES_RECIENTES = 90;   // ventana para contar sanciones "acumuladas"
-const UMBRAL_SANCIONES_ACUMULADAS = 2;
+// Sanciones acumuladas: ver services/escalaSanciones.js (escala 3 llamados →
+// 3 apercibimientos → suspensión, en ciclos móviles de 6 meses).
 const CAIDA_DESEMPENO_PUNTOS = 2;      // baja de puntaje entre las 2 últimas evaluaciones
 const DIAS_CURSO_SIN_COMPLETAR = 20;   // curso pendiente/en curso hace más de X días
 const UMBRAL_SOBRESALIENTE = 9;        // puntaje de la última evaluación
@@ -42,10 +45,8 @@ alertasRouter.get("/", async (req, res) => {
         ) t WHERE rn <= 2 ORDER BY employee_id, fecha DESC
       `),
       pool.query(
-        `SELECT employee_id, count(*)::int AS total FROM sanciones
-         WHERE fecha >= CURRENT_DATE - ($1 || ' days')::interval
-         GROUP BY employee_id`,
-        [DIAS_SANCIONES_RECIENTES]
+        `SELECT employee_id, to_char(fecha, 'YYYY-MM-DD') AS fecha, tipo FROM sanciones WHERE fecha >= $1`,
+        [FECHA_INICIO_ACUMULACION]
       ),
       pool.query(
         `SELECT employee_id, curso, estado, created_at FROM cursos_capacitaciones
@@ -64,7 +65,13 @@ alertasRouter.get("/", async (req, res) => {
       if (!evalsPorEmpleado.has(row.employee_id)) evalsPorEmpleado.set(row.employee_id, []);
       evalsPorEmpleado.get(row.employee_id).push(row);
     }
-    const sancionesRecientesPorEmpleado = new Map(sancionesRecientesResult.rows.map((r) => [r.employee_id, r.total]));
+    const sancionesEscalaPorEmpleado = new Map();
+    for (const r of sancionesRecientesResult.rows) {
+      if (!sancionesEscalaPorEmpleado.has(r.employee_id)) sancionesEscalaPorEmpleado.set(r.employee_id, []);
+      sancionesEscalaPorEmpleado.get(r.employee_id).push(r);
+    }
+    const hoyArgentina = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Argentina/Buenos_Aires" }).format(new Date());
+    const ddmmaaaa = (iso) => iso.split("-").reverse().join("/");
     const sancionesTotalesPorEmpleado = new Map(sancionesTotalesResult.rows.map((r) => [r.employee_id, r.total]));
     const resumenEvalsPorEmpleado = new Map(resumenEvalsResult.rows.map((r) => [r.employee_id, r]));
     const cursosPorEmpleado = new Map();
@@ -124,13 +131,20 @@ alertasRouter.get("/", async (req, res) => {
         });
       }
 
-      const totalSancionesRecientes = sancionesRecientesPorEmpleado.get(emp.id) || 0;
-      if (totalSancionesRecientes >= UMBRAL_SANCIONES_ACUMULADAS) {
+      const escala = calcularEscalaSanciones(sancionesEscalaPorEmpleado.get(emp.id) || [], hoyArgentina);
+      if (escala.cicloActivo) {
+        const partes = [];
+        if (escala.llamados) partes.push(`${escala.llamados} llamado${escala.llamados !== 1 ? "s" : ""}`);
+        if (escala.apercibimientos) partes.push(`${escala.apercibimientos} apercibimiento${escala.apercibimientos !== 1 ? "s" : ""}`);
         sancionesAcumuladas.push({
           id: emp.id, nombre: nombreCompleto, puesto: emp.puesto,
-          detalle: `${totalSancionesRecientes} sanciones en los últimos ${DIAS_SANCIONES_RECIENTES} días`,
+          detalle: `Próxima: ${NOMBRE_SANCION[escala.proxima]}`,
+          resumen: `${partes.join(" · ")} · ciclo hasta el ${ddmmaaaa(escala.vence)}`,
+          proxima: escala.proxima,
+          avisos: escala.inconsistencias.map((i) =>
+            `La sanción del ${ddmmaaaa(i.fecha)} se registró como ${NOMBRE_SANCION[i.registrada].toLowerCase()}, pero correspondía ${NOMBRE_SANCION[i.correspondia].toLowerCase()}.`),
           _enPeriodoPrueba: enPeriodoPrueba,
-          _totalSanciones: totalSancionesRecientes,
+          _totalSanciones: escala.faltas,
         });
       }
 
@@ -172,12 +186,10 @@ alertasRouter.get("/", async (req, res) => {
       return b._diasSinEval - a._diasSinEval;
     });
 
-    // Orden pedido: primero quienes están en período de prueba, después por
-    // cantidad de sanciones (de mayor a menor).
-    sancionesAcumuladas.sort((a, b) => {
-      if (a._enPeriodoPrueba !== b._enPeriodoPrueba) return a._enPeriodoPrueba ? -1 : 1;
-      return b._totalSanciones - a._totalSanciones;
-    });
+    // Primero quienes están más cerca de una sanción grave (próxima:
+    // suspensión, después apercibimiento), luego por faltas acumuladas.
+    sancionesAcumuladas.sort((a, b) => b._totalSanciones - a._totalSanciones ||
+      (a._enPeriodoPrueba === b._enPeriodoPrueba ? 0 : a._enPeriodoPrueba ? -1 : 1));
 
     const limpiar = (arr) => arr.map(({ _enPeriodoPrueba, _nuncaEvaluado, _diasSinEval, _totalSanciones, ...resto }) => resto);
 
@@ -185,8 +197,9 @@ alertasRouter.get("/", async (req, res) => {
       configuracion: {
         diasSinEvaluacionEfectivo: DIAS_SIN_EVALUACION_EFECTIVO,
         diasSinEvaluacionPrueba: DIAS_SIN_EVALUACION_PRUEBA,
-        diasSancionesRecientes: DIAS_SANCIONES_RECIENTES,
-        umbralSancionesAcumuladas: UMBRAL_SANCIONES_ACUMULADAS,
+        sancionesFechaInicio: FECHA_INICIO_ACUMULACION,
+        sancionesMesesCiclo: MESES_CICLO,
+        hoy: hoyArgentina,
         caidaDesempenoPuntos: CAIDA_DESEMPENO_PUNTOS,
         diasCursoSinCompletar: DIAS_CURSO_SIN_COMPLETAR,
         umbralSobresaliente: UMBRAL_SOBRESALIENTE,
