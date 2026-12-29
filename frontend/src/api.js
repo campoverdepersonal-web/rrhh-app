@@ -188,6 +188,7 @@ export const api = {
   getCompetenciasDePuesto: (puesto) => request(`/competencias/puestos/${encodeURIComponent(puesto)}`),
 
   // --- Alertas ---
-  getAlertas: () => request("/alertas"),
+  getAlertas: (sancionesDesde) =>
+    request(`/alertas${sancionesDesde ? `?sancionesDesde=${encodeURIComponent(sancionesDesde)}` : ""}`),
 
 };

@@ -57,6 +57,8 @@ export function finDeCiclo(inicioISO) {
  * Calcula en qué punto de la escala está una persona.
  * @param sanciones [{ fecha, tipo }] — todas las de la persona (cualquier orden)
  * @param hoy       fecha de referencia (Date o "AAAA-MM-DD")
+ * @param desde     desde qué fecha se cuentan sanciones (por defecto, la oficial;
+ *                  la pantalla de Alertas permite una "vista previa" con otra)
  * @returns {
  *   cicloActivo: boolean,
  *   inicio, vence,                 // del ciclo activo
@@ -66,11 +68,11 @@ export function finDeCiclo(inicioISO) {
  *   inconsistencias: [{ fecha, registrada, correspondia }]  // del ciclo activo
  * }
  */
-export function calcularEscalaSanciones(sanciones, hoy = new Date()) {
+export function calcularEscalaSanciones(sanciones, hoy = new Date(), desde = FECHA_INICIO_ACUMULACION) {
   const hoyISO = toISO(hoy);
   const validas = sanciones
     .map((s) => ({ fecha: toISO(s.fecha instanceof Date ? s.fecha : String(s.fecha)), tipo: s.tipo }))
-    .filter((s) => s.fecha >= FECHA_INICIO_ACUMULACION && s.fecha <= hoyISO && GRAVEDAD[s.tipo])
+    .filter((s) => s.fecha >= desde && s.fecha <= hoyISO && GRAVEDAD[s.tipo])
     .sort((a, b) => (a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : GRAVEDAD[a.tipo] - GRAVEDAD[b.tipo]));
 
   let ciclo = null;

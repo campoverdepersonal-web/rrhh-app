@@ -844,3 +844,26 @@ button, input, select {
 .alerta-fila { overflow-wrap: anywhere; }
 .status-pill.neutral { background: var(--color-bg, #F1EFE8); color: var(--color-ink-soft); border: 1px solid var(--color-border); }
 .alerta-ver-mas { display: block; margin-top: 8px; font-size: 0.8rem; }
+
+/* Alertas: vista previa de la escala de sanciones */
+.alerta-previa-abrir { font-size: 0.78rem; margin: 2px 0 8px; display: block; }
+.alerta-previa {
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  margin: 4px 0 10px;
+  font-size: 0.8rem;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.alerta-previa.activa { background: var(--color-blue-soft, #E2ECF3); border-color: #B9CFE0; border-style: solid; }
+.alerta-previa input[type="date"] {
+  padding: 3px 6px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  font: inherit;
+}
+.alerta-previa-botones { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.alerta-previa-botones .link-button { font-size: 0.76rem; }
+.alerta-previa-nota { color: #24506E; font-size: 0.78rem; }

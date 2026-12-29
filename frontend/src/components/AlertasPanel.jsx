@@ -4,6 +4,51 @@ import { useEffect, useState } from "react";
 const LIMITE_VISIBLE = 5;
 const ddmmaaaa = (iso) => (iso ? iso.split("-").reverse().join("/") : "");
 const COLOR_PROXIMA = { SUSPENSION: "red", APERCIBIMIENTO: "amber", LLAMADO_ATENCION: "neutral" };
+
+function restarMeses(iso, meses) {
+  const [y, m, d] = iso.split("-").map(Number);
+  const f = new Date(Date.UTC(y, m - 1 - meses, d));
+  return f.toISOString().slice(0, 10);
+}
+
+// Control de "vista previa" del cuadro de sanciones: permite ver cómo quedaría
+// cada persona si la escala se contara desde otra fecha. No guarda nada.
+function VistaPreviaSanciones({ config, desdePrevia, setDesdePrevia, recargando }) {
+  const [abierta, setAbierta] = useState(Boolean(desdePrevia));
+  const hace6 = restarMeses(config.hoy, config.sancionesMesesCiclo);
+  if (!abierta) {
+    return (
+      <button className="link-button alerta-previa-abrir" onClick={() => setAbierta(true)}>
+        🔍 Vista previa: ver la situación contando desde otra fecha
+      </button>
+    );
+  }
+  return (
+    <div className={`alerta-previa ${config.sancionesVistaPrevia ? "activa" : ""}`}>
+      <label>
+        Contar sanciones desde{" "}
+        <input
+          type="date"
+          value={desdePrevia || config.sancionesFechaInicio}
+          max={config.hoy}
+          onChange={(e) => setDesdePrevia(e.target.value || null)}
+        />
+      </label>
+      <div className="alerta-previa-botones">
+        <button className="link-button" onClick={() => setDesdePrevia(hace6)}>Últimos {config.sancionesMesesCiclo} meses</button>
+        <button className="link-button" onClick={() => setDesdePrevia(`${config.hoy.slice(0, 4)}-01-01`)}>Desde el 1/1 de este año</button>
+        <button className="link-button" onClick={() => { setDesdePrevia(null); setAbierta(false); }}>Volver al criterio oficial</button>
+      </div>
+      {recargando && <div className="muted" style={{ fontSize: "0.76rem" }}>Calculando…</div>}
+      {config.sancionesVistaPrevia && !recargando && (
+        <div className="alerta-previa-nota">
+          <strong>Vista previa al {ddmmaaaa(config.hoy)}</strong>, contando las sanciones desde el {ddmmaaaa(config.sancionesDesdeUsado)}.
+          Es solo para visualizar: el criterio oficial empieza a contar el {ddmmaaaa(config.sancionesFechaInicio)}.
+        </div>
+      )}
+    </div>
+  );
+}
 import { api } from "../api.js";
 
 const SECCIONES = [
@@ -13,9 +58,11 @@ const SECCIONES = [
     descripcion: (c) =>
       `Escala: 3 llamados de atención → 3 apercibimientos → suspensión sin goce de haberes. ` +
       `Ciclo móvil de ${c.sancionesMesesCiclo} meses desde la primera sanción; se reinicia al vencer o al llegar a la suspensión. ` +
-      (c.hoy < c.sancionesFechaInicio
-        ? `Empieza a contar el ${ddmmaaaa(c.sancionesFechaInicio)}.`
-        : `Cuenta sanciones desde el ${ddmmaaaa(c.sancionesFechaInicio)}.`) },
+      (c.sancionesVistaPrevia
+        ? ""
+        : c.hoy < c.sancionesFechaInicio
+          ? `Empieza a contar el ${ddmmaaaa(c.sancionesFechaInicio)}.`
+          : `Cuenta sanciones desde el ${ddmmaaaa(c.sancionesFechaInicio)}.`) },
   { key: "bajaDesempeno", titulo: "Baja de desempeño", emoji: "📉", color: "red",
     descripcion: (c) => `Cayó ${c.caidaDesempenoPuntos}+ puntos entre sus últimas dos evaluaciones.` },
   { key: "cursosIncompletos", titulo: "Cursos sin completar", emoji: "🎓", color: "amber",
@@ -29,12 +76,18 @@ const SECCIONES = [
 export default function AlertasPanel({ onVerLegajo }) {
   const [datos, setDatos] = useState(null);
   const [expandidas, setExpandidas] = useState({});
+  const [desdePrevia, setDesdePrevia] = useState(null);
+  const [recargando, setRecargando] = useState(false);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState(null);
 
   useEffect(() => {
-    api.getAlertas().then(setDatos).catch((e) => setError(e.message)).finally(() => setCargando(false));
-  }, []);
+    if (datos) setRecargando(true);
+    api.getAlertas(desdePrevia)
+      .then(setDatos)
+      .catch((e) => setError(e.message))
+      .finally(() => { setCargando(false); setRecargando(false); });
+  }, [desdePrevia]);
 
   if (cargando) return <div className="loading-state">Calculando alertas…</div>;
   if (error) return <div className="empty-state">No se pudieron cargar las alertas ({error}).</div>;
@@ -57,6 +110,14 @@ export default function AlertasPanel({ onVerLegajo }) {
             <div className="panel alerta-cuadro" key={s.key}>
               <h2>{s.emoji} {s.titulo} {items.length > 0 && <span className="muted" style={{ fontWeight: 400, fontSize: "0.8rem" }}>· {items.length}</span>}</h2>
               <p className="muted" style={{ fontSize: "0.78rem", marginTop: -4 }}>{s.descripcion(datos.configuracion)}</p>
+              {s.key === "sancionesAcumuladas" && (
+                <VistaPreviaSanciones
+                  config={datos.configuracion}
+                  desdePrevia={desdePrevia}
+                  setDesdePrevia={setDesdePrevia}
+                  recargando={recargando}
+                />
+              )}
               {items.length === 0 ? (
                 <p className="muted" style={{ fontSize: "0.85rem", margin: "6px 0 0" }}>Sin casos por ahora.</p>
               ) : (

@@ -28,6 +28,14 @@ const DIAS_ANTIGUEDAD_PROMOCION = 365;
 // ---------------------------------------------------------------------------
 alertasRouter.get("/", async (req, res) => {
   try {
+    // Vista previa: permite ver cómo quedaría la escala de sanciones si se
+    // contara desde otra fecha. No cambia nada guardado; si no viene, se usa
+    // la fecha oficial.
+    const desdePedido = String(req.query.sancionesDesde || "");
+    const sancionesDesde = /^\d{4}-\d{2}-\d{2}$/.test(desdePedido) && !isNaN(Date.parse(desdePedido))
+      ? desdePedido
+      : FECHA_INICIO_ACUMULACION;
+
     const [
       empleadosResult,
       ultimasEvalsResult,
@@ -46,7 +54,7 @@ alertasRouter.get("/", async (req, res) => {
       `),
       pool.query(
         `SELECT employee_id, to_char(fecha, 'YYYY-MM-DD') AS fecha, tipo FROM sanciones WHERE fecha >= $1`,
-        [FECHA_INICIO_ACUMULACION]
+        [sancionesDesde]
       ),
       pool.query(
         `SELECT employee_id, curso, estado, created_at FROM cursos_capacitaciones
@@ -131,7 +139,7 @@ alertasRouter.get("/", async (req, res) => {
         });
       }
 
-      const escala = calcularEscalaSanciones(sancionesEscalaPorEmpleado.get(emp.id) || [], hoyArgentina);
+      const escala = calcularEscalaSanciones(sancionesEscalaPorEmpleado.get(emp.id) || [], hoyArgentina, sancionesDesde);
       if (escala.cicloActivo) {
         const partes = [];
         if (escala.llamados) partes.push(`${escala.llamados} llamado${escala.llamados !== 1 ? "s" : ""}`);
@@ -198,6 +206,8 @@ alertasRouter.get("/", async (req, res) => {
         diasSinEvaluacionEfectivo: DIAS_SIN_EVALUACION_EFECTIVO,
         diasSinEvaluacionPrueba: DIAS_SIN_EVALUACION_PRUEBA,
         sancionesFechaInicio: FECHA_INICIO_ACUMULACION,
+        sancionesDesdeUsado: sancionesDesde,
+        sancionesVistaPrevia: sancionesDesde !== FECHA_INICIO_ACUMULACION,
         sancionesMesesCiclo: MESES_CICLO,
         hoy: hoyArgentina,
         caidaDesempenoPuntos: CAIDA_DESEMPENO_PUNTOS,
