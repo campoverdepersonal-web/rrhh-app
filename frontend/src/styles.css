@@ -796,3 +796,18 @@ button, input, select {
 }
 @keyframes aviso-latido { 50% { opacity: 0.25; } }
 @media (prefers-reduced-motion: reduce) { .aviso-conexion-punto { animation: none; } }
+
+/* Importación: lista de personas creadas / actualizadas */
+.import-detalle-personas { margin-top: 14px; display: flex; flex-direction: column; gap: 10px; }
+.import-detalle-personas details {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  padding: 10px 14px;
+  background: var(--color-surface);
+}
+.import-detalle-personas summary { cursor: pointer; font-weight: 600; font-size: 0.86rem; }
+.import-detalle-personas .history-row { font-size: 0.84rem; }
+
+/* Bajas: lista con buscador fijo arriba y scroll propio */
+.bajas-lista { max-height: calc(100vh - 190px); overflow-y: auto; }
+.bajas-lista .employee-search { position: sticky; top: -20px; z-index: 1; width: 100%; box-sizing: border-box; }

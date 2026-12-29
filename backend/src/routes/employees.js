@@ -38,7 +38,8 @@ employeesRouter.post("/importar", upload.single("archivo"), async (req, res) => 
       return res.status(400).json({ error: "El archivo no tiene filas de datos" });
     }
 
-    const resultado = { insertados: 0, actualizados: 0, errores: [], advertencias: [] };
+    const resultado = { insertados: 0, actualizados: 0, errores: [], advertencias: [], creados: [], actualizadosDetalle: [] };
+    const indice = await indiceEmpleados();
 
     for (let i = 0; i < filas.length; i++) {
       const numeroFila = i + 2; // fila 1 = encabezados
@@ -47,6 +48,12 @@ employeesRouter.post("/importar", upload.single("archivo"), async (req, res) => 
 
       if (motivoError) {
         resultado.errores.push({ fila: numeroFila, legajo: fila.legajo || "(sin legajo)", motivo: motivoError });
+        continue;
+      }
+
+      const conflicto = conflictoIdentidad(indice, fila);
+      if (conflicto) {
+        resultado.errores.push({ fila: numeroFila, legajo: fila.legajo, motivo: conflicto });
         continue;
       }
 
@@ -68,8 +75,10 @@ employeesRouter.post("/importar", upload.single("archivo"), async (req, res) => 
           [fila.legajo, fila.nombre, fila.apellido, fila.cuil, fila.fechaIngreso, fila.puesto, fila.sector, fila.lugarTrabajo, fila.estado]
         );
 
-        if (upsert.rows[0].insertado) resultado.insertados++;
-        else resultado.actualizados++;
+        const persona = { fila: numeroFila, legajo: fila.legajo, nombre: `${fila.apellido}, ${fila.nombre}` };
+        if (upsert.rows[0].insertado) { resultado.insertados++; resultado.creados.push(persona); }
+        else { resultado.actualizados++; resultado.actualizadosDetalle.push(persona); }
+        indice.registrar({ legajo: fila.legajo, nombre: fila.nombre, apellido: fila.apellido, cuil: fila.cuil, estado: fila.estado });
 
         const aviso = revisarFechaIngreso(fila.fechaIngreso);
         if (aviso) resultado.advertencias.push({ fila: numeroFila, legajo: fila.legajo, motivo: aviso });
@@ -266,7 +275,8 @@ employeesRouter.post("/importar-bajas", upload.single("archivo"), async (req, re
       return "";
     };
 
-    const resultado = { insertados: 0, actualizados: 0, errores: [], advertencias: [] };
+    const resultado = { insertados: 0, actualizados: 0, errores: [], advertencias: [], creados: [], actualizadosDetalle: [] };
+    const indice = await indiceEmpleados();
 
     for (let i = 0; i < filas.length; i++) {
       const numeroFila = i + 2;
@@ -294,7 +304,16 @@ employeesRouter.post("/importar-bajas", upload.single("archivo"), async (req, re
         });
       }
 
-      const existente = await pool.query(`SELECT id FROM employees WHERE legajo = $1`, [legajo]);
+      // Antes de dar de baja a alguien, confirmar que el legajo sea de esa
+      // persona (dar de baja al empleado equivocado sería grave).
+      const conflicto = conflictoIdentidad(indice, { legajo, cuil, nombre, apellido });
+      if (conflicto) {
+        resultado.errores.push({ fila: numeroFila, legajo, motivo: conflicto });
+        continue;
+      }
+
+      const existenteEnIndice = indice.porLegajo(legajo);
+      const existente = { rows: existenteEnIndice ? [existenteEnIndice] : [] };
 
       if (existente.rows.length > 0) {
         // Ya existe: actualiza los datos provistos (los que vengan vacíos no
@@ -310,9 +329,10 @@ employeesRouter.post("/importar-bajas", upload.single("archivo"), async (req, re
              fecha_ingreso = COALESCE($7, fecha_ingreso),
              estado = 'BAJA', fecha_baja = $8, motivo_baja = $9, updated_at = now()
            WHERE legajo = $10`,
-          [nombre, apellido, cuil, puesto, sector, lugarTrabajo, fechaAlta, fechaBaja, motivo, legajo]
+          [nombre, apellido, cuil, puesto, sector, lugarTrabajo, fechaAlta, fechaBaja, motivo, existenteEnIndice.legajo]
         );
         resultado.actualizados++;
+        resultado.actualizadosDetalle.push({ fila: numeroFila, legajo: existenteEnIndice.legajo, nombre: nombreCompleto({ apellido: apellido || existenteEnIndice.apellido, nombre: nombre || existenteEnIndice.nombre }) });
         continue;
       }
 
@@ -333,6 +353,8 @@ employeesRouter.post("/importar-bajas", upload.single("archivo"), async (req, re
           [legajo, nombre, apellido, cuil, fechaAlta, puesto, sector, lugarTrabajo, fechaBaja, motivo]
         );
         resultado.insertados++;
+        resultado.creados.push({ fila: numeroFila, legajo, nombre: `${apellido}, ${nombre}` });
+        indice.registrar({ legajo, nombre, apellido, cuil, estado: "BAJA" });
       } catch (err) {
         if (err.code === "23505") {
           resultado.errores.push({ fila: numeroFila, legajo, motivo: `El CUIL "${cuil}" ya pertenece a otro legajo` });
@@ -373,6 +395,60 @@ function revisarFechaIngreso(fechaISO, etiqueta = "ingreso") {
   }
   if (Number(fechaISO.slice(0, 4)) < 1960) {
     return `La fecha de ${etiqueta} (${formatearDDMMAAAA(fechaISO)}) parece incorrecta (es muy antigua). Revisá el formato de esa celda en el Excel.`;
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// Protección contra pisar a otra persona. Las importaciones identifican a cada
+// empleado por su Legajo; si por error el Excel trae otro número (por ejemplo
+// el número de fila), antes se reemplazaban los datos de quien tuviera ese
+// legajo. Ahora se compara el CUIL: si no coincide, la fila no se aplica y se
+// informa de quién es ese legajo.
+// ---------------------------------------------------------------------------
+const soloDigitos = (v) => String(v ?? "").replace(/\D/g, "");
+const sinFormato = (t) => String(t ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+const nombreCompleto = (e) => `${e.apellido}, ${e.nombre}`;
+
+// Carga todos los empleados una sola vez, indexados por legajo y por CUIL.
+async function indiceEmpleados() {
+  const { rows } = await pool.query(`SELECT id, legajo, nombre, apellido, cuil, estado FROM employees`);
+  const porLegajo = new Map(), porCuil = new Map();
+  for (const e of rows) {
+    porLegajo.set(String(e.legajo).trim().toLowerCase(), e);
+    if (soloDigitos(e.cuil)) porCuil.set(soloDigitos(e.cuil), e);
+  }
+  return {
+    porLegajo: (legajo) => porLegajo.get(String(legajo).trim().toLowerCase()),
+    porCuil: (cuil) => porCuil.get(soloDigitos(cuil)),
+    registrar(e) {
+      porLegajo.set(String(e.legajo).trim().toLowerCase(), e);
+      if (soloDigitos(e.cuil)) porCuil.set(soloDigitos(e.cuil), e);
+    },
+  };
+}
+
+// Devuelve el motivo para NO aplicar la fila, o null si está todo bien.
+// - El legajo existe pero es de otra persona (CUIL distinto; si alguno de los
+//   dos no tiene CUIL, se comparan nombre y apellido).
+// - El CUIL ya está cargado con otro legajo (sería la misma persona duplicada).
+function conflictoIdentidad(indice, { legajo, cuil, nombre, apellido }) {
+  const actual = indice.porLegajo(legajo);
+  if (actual) {
+    const cuilArchivo = soloDigitos(cuil), cuilActual = soloDigitos(actual.cuil);
+    const otraPersona = cuilArchivo && cuilActual
+      ? cuilArchivo !== cuilActual
+      : (nombre && apellido && sinFormato(`${apellido} ${nombre}`) !== sinFormato(`${actual.apellido} ${actual.nombre}`));
+    if (otraPersona) {
+      return `El legajo ${actual.legajo} ya pertenece a ${nombreCompleto(actual)} (CUIL ${actual.cuil})` +
+        `${actual.estado === "BAJA" ? ", dado de baja" : ""}. No se modificó nada. ` +
+        `Revisá el número de legajo de ${apellido || "esta persona"}${nombre ? ", " + nombre : ""} en el archivo.`;
+    }
+  }
+  const mismoCuil = cuil ? indice.porCuil(cuil) : null;
+  if (mismoCuil && String(mismoCuil.legajo).trim().toLowerCase() !== String(legajo).trim().toLowerCase()) {
+    return `El CUIL ${cuil} ya está cargado en el legajo ${mismoCuil.legajo} (${nombreCompleto(mismoCuil)}). ` +
+      `No se creó otro legajo para la misma persona. Si el número de legajo correcto es ${legajo}, cambialo desde su ficha.`;
   }
   return null;
 }

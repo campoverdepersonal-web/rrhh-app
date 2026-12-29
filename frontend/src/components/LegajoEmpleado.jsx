@@ -10,14 +10,12 @@ export const cargarPestanias = {
   sanciones: () => import("./SancionesPanel.jsx"),
   cursos: () => import("./CursosPanel.jsx"),
   uniformes: () => import("./UniformesPanel.jsx"),
-  ninebox: () => import("./NineBoxEmpleadoPanel.jsx"),
 };
 const ComentariosPanel = lazyConRecarga(cargarPestanias.comentarios);
 const EvaluacionesPanel = lazyConRecarga(cargarPestanias.evaluaciones);
 const SancionesPanel = lazyConRecarga(cargarPestanias.sanciones);
 const CursosPanel = lazyConRecarga(cargarPestanias.cursos);
 const UniformesPanel = lazyConRecarga(cargarPestanias.uniformes);
-const NineBoxEmpleadoPanel = lazyConRecarga(cargarPestanias.ninebox);
 import { api } from "../api.js";
 import { formatFecha } from "../dateUtils.js";
 
@@ -28,7 +26,6 @@ const TABS = [
   { id: "sanciones", label: "Sanciones" },
   { id: "cursos", label: "Cursos y capacitaciones" },
   { id: "uniformes", label: "Uniformes" },
-  { id: "ninebox", label: "Nine Box" },
 ];
 
 const RESULTADOS = [
@@ -276,7 +273,6 @@ export default function LegajoEmpleado({ empleado, onDecisionRegistrada, usuario
       {tab === "sanciones" && <SancionesPanel employeeId={empleado.id} />}
       {tab === "cursos" && <CursosPanel employeeId={empleado.id} />}
       {tab === "uniformes" && <UniformesPanel employeeId={empleado.id} />}
-      {tab === "ninebox" && <NineBoxEmpleadoPanel employeeId={empleado.id} />}
       </Suspense>
 
       {tab === "resumen" && (

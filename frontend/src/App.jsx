@@ -17,8 +17,6 @@ const cargarVistas = {
   competencias: () => import("./components/CompetenciasDictionary.jsx"),
   alertas: () => import("./components/AlertasPanel.jsx"),
   bajas: () => import("./components/BajasPanel.jsx"),
-  ninebox: () => import("./components/NineBoxPanel.jsx"),
-  nineboxConfig: () => import("./components/NineBoxConfigPanel.jsx"),
   puestos: () => import("./components/PuestosPanel.jsx"),
   uniformes: () => import("./components/ReporteTallesPanel.jsx"),
 };
@@ -28,8 +26,6 @@ const ImportarPanel = lazyConRecarga(cargarVistas.importar);
 const CompetenciasDictionary = lazyConRecarga(cargarVistas.competencias);
 const AlertasPanel = lazyConRecarga(cargarVistas.alertas);
 const BajasPanel = lazyConRecarga(cargarVistas.bajas);
-const NineBoxPanel = lazyConRecarga(cargarVistas.ninebox);
-const NineBoxConfigPanel = lazyConRecarga(cargarVistas.nineboxConfig);
 const PuestosPanel = lazyConRecarga(cargarVistas.puestos);
 const ReporteTallesPanel = lazyConRecarga(cargarVistas.uniformes);
 
@@ -216,8 +212,6 @@ export default function App() {
           {vista === "puestos" && usuario.rol !== "LIDER" && (
             <PuestosPanel onRenombrado={() => { cacheLegajos.current.clear(); cargarListado(); if (seleccionadoId) refrescarDetalle(seleccionadoId); }} />
           )}
-          {vista === "ninebox" && <NineBoxPanel onVerLegajo={(id) => { seleccionar(id); setVista("legajos"); }} />}
-          {vista === "ninebox-config" && <NineBoxConfigPanel />}
           {vista === "alertas" && <AlertasPanel />}
           {vista === "uniformes" && <ReporteTallesPanel onVerLegajo={(id) => { seleccionar(id); setVista("legajos"); }} />}
           {vista === "bajas" && <BajasPanel usuario={usuario} />}
