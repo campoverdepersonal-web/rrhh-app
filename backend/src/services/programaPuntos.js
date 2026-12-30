@@ -26,19 +26,20 @@ export function esquemaSugerido(lugarTrabajo) {
   return null;
 }
 
-// Mapa lugar → esquema con lo que RRHH asignó a mano.
+// Clave de un lugar de trabajo sin diferencias de mayúsculas, tildes ni
+// espacios: "Oficina", "OFICINA" y "Oficina " son el mismo lugar.
+export const claveLugar = (t) => sinTildes(t).replace(/\s+/g, " ").trim();
+
+// Mapa clave de lugar → esquema con lo que RRHH asignó a mano.
 export async function mapaEsquemasManuales(db = pool) {
   const { rows } = await db.query(`SELECT lugar_trabajo, esquema FROM lugares_esquema`);
-  return new Map(rows.map((r) => [r.lugar_trabajo, r.esquema]));
+  return new Map(rows.map((r) => [claveLugar(r.lugar_trabajo), r.esquema]));
 }
 
-// Esquema de una persona y de dónde sale (para mostrarlo).
-//   1) elegido a mano para esa persona (trabaja en dos lugares)
-//   2) asignado por RRHH a su lugar de trabajo
-//   3) deducido del nombre del lugar
+// Esquema de una persona y de dónde sale (para mostrarlo). Depende solo de su
+// lugar de trabajo: 1) asignado por RRHH, 2) deducido del nombre del lugar.
 export function esquemaDeEmpleado(emp, manuales) {
-  if (emp.esquema_manual) return { esquema: emp.esquema_manual, origen: "PERSONA" };
-  const porLugar = manuales.get(emp.lugar_trabajo);
+  const porLugar = manuales.get(claveLugar(emp.lugar_trabajo));
   if (porLugar) return { esquema: porLugar, origen: "LUGAR" };
   const sugerido = esquemaSugerido(emp.lugar_trabajo);
   return { esquema: sugerido, origen: sugerido ? "AUTOMATICO" : "SIN_ASIGNAR" };

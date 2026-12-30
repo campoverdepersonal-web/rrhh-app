@@ -2,7 +2,7 @@ import { Router } from "express";
 import { pool } from "../db/pool.js";
 import { calcularPeriodoPrueba } from "../services/periodoPrueba.js";
 import {
-  calcularEscalaSanciones, FECHA_INICIO_ACUMULACION, MESES_CICLO, NOMBRE_SANCION,
+  calcularEscalaSanciones, sancionesQueCuentan, FECHA_INICIO_ACUMULACION, MESES_CICLO, NOMBRE_SANCION,
 } from "../services/escalaSanciones.js";
 
 export const alertasRouter = Router();
@@ -53,11 +53,11 @@ alertasRouter.get("/", async (req, res) => {
         ) t WHERE rn <= 2 ORDER BY employee_id, fecha DESC
       `),
       pool.query(
-        // No cuentan las anuladas ("Sin efecto") ni las suspensiones preventivas
-        // o por falta de trabajo (no son disciplinarias).
-        `SELECT id, mismo_hecho_id, employee_id, to_char(fecha, 'YYYY-MM-DD') AS fecha, tipo FROM sanciones
-         WHERE fecha >= $1 AND estado <> 'SIN_EFECTO'
-           AND NOT (tipo = 'SUSPENSION' AND tipo_suspension IN ('PREVENTIVA', 'FALTA_TRABAJO'))`,
+        // Qué cuenta y qué no se decide en sancionesQueCuentan (anuladas,
+        // suspensiones no disciplinarias, mismo hecho, fecha de notificación).
+        `SELECT id, mismo_hecho_id, employee_id, to_char(fecha, 'YYYY-MM-DD') AS fecha,
+                to_char(fecha_notificacion, 'YYYY-MM-DD') AS fecha_notificacion, tipo, tipo_suspension, estado
+         FROM sanciones WHERE coalesce(fecha_notificacion, fecha) >= $1`,
         [sancionesDesde]
       ),
       pool.query(
@@ -77,18 +77,13 @@ alertasRouter.get("/", async (req, res) => {
       if (!evalsPorEmpleado.has(row.employee_id)) evalsPorEmpleado.set(row.employee_id, []);
       evalsPorEmpleado.get(row.employee_id).push(row);
     }
-    // Medidas vinculadas como "mismo hecho": cuenta una sola, la más grave.
-    const GRAVEDAD = { LLAMADO_ATENCION: 1, APERCIBIMIENTO: 2, SUSPENSION: 3 };
-    const porHecho = new Map();
+    const filasPorEmpleado = new Map();
     for (const r of sancionesRecientesResult.rows) {
-      const clave = r.mismo_hecho_id || r.id;
-      const actual = porHecho.get(clave);
-      if (!actual || GRAVEDAD[r.tipo] > GRAVEDAD[actual.tipo] || (GRAVEDAD[r.tipo] === GRAVEDAD[actual.tipo] && r.fecha < actual.fecha)) {
-        porHecho.set(clave, r);
-      }
+      if (!filasPorEmpleado.has(r.employee_id)) filasPorEmpleado.set(r.employee_id, []);
+      filasPorEmpleado.get(r.employee_id).push(r);
     }
     const sancionesEscalaPorEmpleado = new Map();
-    for (const r of porHecho.values()) {
+    for (const r of [...filasPorEmpleado.values()].flatMap((filas) => sancionesQueCuentan(filas, sancionesDesde).cuentan)) {
       if (!sancionesEscalaPorEmpleado.has(r.employee_id)) sancionesEscalaPorEmpleado.set(r.employee_id, []);
       sancionesEscalaPorEmpleado.get(r.employee_id).push(r);
     }

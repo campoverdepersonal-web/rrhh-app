@@ -328,7 +328,8 @@ ALTER TABLE cursos_capacitaciones ADD COLUMN IF NOT EXISTS fecha_finalizacion DA
 ALTER TABLE cursos_capacitaciones ADD COLUMN IF NOT EXISTS cargado_por VARCHAR(160);
 ALTER TABLE comentarios_lider ADD COLUMN IF NOT EXISTS cargado_por VARCHAR(160);
 
--- Empleados: reingreso y esquema elegido a mano (si trabaja en dos lugares) --
+-- Empleados: reingreso. (esquema_manual quedó sin uso: el esquema depende
+-- solo del lugar de trabajo.) ----------------------------------------------
 ALTER TABLE employees ADD COLUMN IF NOT EXISTS fecha_reingreso DATE;
 ALTER TABLE employees ADD COLUMN IF NOT EXISTS esquema_manual VARCHAR(30);
 ALTER TABLE employees DROP CONSTRAINT IF EXISTS employees_esquema_manual_check;

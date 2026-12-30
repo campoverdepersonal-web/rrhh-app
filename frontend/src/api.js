@@ -84,8 +84,9 @@ function importarArchivo(path, file, extras = {}) {
 
 export const api = {
   // --- Puestos (cambio de denominación en toda la app) ---
-  listPuestos: () => request("/puestos"),
-  renombrarPuesto: (actual, nuevo) => post("/puestos/renombrar", { actual, nuevo }),
+  // Puestos y sectores de la nómina (renombrar / unificar escrituras)
+  listValoresNomina: (campo) => request(`/puestos?campo=${campo}`),
+  renombrarValorNomina: (campo, actual, nuevo) => post("/puestos/renombrar", { campo, actual, nuevo }),
 
   // --- Autenticación ---
   login: async (email, password) => {
@@ -124,12 +125,12 @@ export const api = {
   registrarBaja: (id, data) => post(`/employees/${id}/baja`, data),
   // motivo: "ERROR" (la baja se cargó por error) o "REINGRESO" (con fechaReingreso)
   reactivarEmpleado: (id, datos = { motivo: "ERROR" }) => post(`/employees/${id}/reactivar`, datos),
-  setEsquemaEmpleado: (id, esquema) => put(`/employees/${id}/esquema-puntos`, { esquema }),
 
   // --- Programa de Puntos ---
   getDefinicionesPuntos: () => request("/programa-puntos/definiciones"),
   getEsquemasLugares: () => request("/programa-puntos/esquemas-lugares"),
   setEsquemaLugar: (lugarTrabajo, esquema) => put("/programa-puntos/esquemas-lugares", { lugarTrabajo, esquema }),
+  unificarLugar: (lugarTrabajo) => post("/programa-puntos/unificar-lugar", { lugarTrabajo }),
   listBajas: () => request("/employees/bajas"),
   eliminarEmpleado: (id) => request(`/employees/${id}`, { method: "DELETE" }),
   importarEmpleados: (file) => {

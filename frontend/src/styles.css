@@ -932,3 +932,14 @@ button, input, select {
 .esquemas-tabla th { text-align: left; font-size: 0.76rem; color: var(--color-ink-soft); font-weight: 600; padding: 6px 8px 6px 0; border-bottom: 1px solid var(--color-border); }
 .esquemas-tabla td { padding: 8px 8px 8px 0; border-bottom: 1px solid var(--color-border); }
 .esquemas-tabla tr.sin-esquema td { background: var(--color-amber-soft); }
+.lugar-variantes { font-size: 0.76rem; color: #7A5000; margin-top: 4px; line-height: 1.4; }
+.lugar-variantes .link-button { font-size: 0.76rem; }
+
+/* Botones de opciones excluyentes (ej. Puestos / Sectores) */
+.segmentos { display: inline-flex; border: 1px solid var(--color-border); border-radius: var(--radius-sm); overflow: hidden; }
+.segmentos button {
+  border: none; background: var(--color-surface); padding: 7px 16px; font-size: 0.86rem; cursor: pointer;
+  color: var(--color-ink-soft); font-family: inherit;
+}
+.segmentos button + button { border-left: 1px solid var(--color-border); }
+.segmentos button[aria-pressed="true"] { background: var(--color-primary); color: white; font-weight: 600; }

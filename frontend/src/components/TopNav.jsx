@@ -19,7 +19,7 @@ export default function TopNav({ vista, setVista, usuario, cerrarSesion }) {
   const ADMIN_ITEMS = [
     { id: "importar", label: "Importar", Icon: Upload },
     { id: "competencias", label: "Competencias", Icon: BookOpen },
-    ...(usuario.rol !== "LIDER" ? [{ id: "puestos", label: "Puestos", Icon: Briefcase }] : []),
+    ...(usuario.rol !== "LIDER" ? [{ id: "puestos", label: "Puestos y sectores", Icon: Briefcase }] : []),
     ...(usuario.rol !== "LIDER" ? [{ id: "esquemas", label: "Esquemas de beneficios", Icon: Target }] : []),
     ...(usuario.rol === "ADMIN" ? [{ id: "usuarios", label: "Usuarios", Icon: UserCog }] : []),
   ];

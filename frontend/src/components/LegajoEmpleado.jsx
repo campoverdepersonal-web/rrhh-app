@@ -134,20 +134,6 @@ export default function LegajoEmpleado({ empleado, onDecisionRegistrada, usuario
   }
 
   const [reactivar, setReactivar] = useState(null); // { motivo, fechaReingreso } mientras se completa
-  const [esquemaEditando, setEsquemaEditando] = useState(false);
-  const [errorEsquema, setErrorEsquema] = useState(null);
-
-  async function cambiarEsquema(valor) {
-    setErrorEsquema(null);
-    try {
-      await api.setEsquemaEmpleado(empleado.id, valor || null);
-      setEsquemaEditando(false);
-      onDecisionRegistrada?.();
-    } catch (err) {
-      setErrorEsquema(err.message);
-    }
-  }
-
   async function handleReactivar(e) {
     e.preventDefault();
     setEnviandoBaja(true);
@@ -273,23 +259,10 @@ export default function LegajoEmpleado({ empleado, onDecisionRegistrada, usuario
             🎯 Programa de Puntos · esquema{" "}
             <strong>{empleado.esquemaPuntos.nombre || "sin asignar"}</strong>
             <span className="muted">
-              {" "}({{ PERSONA: "elegido para esta persona", LUGAR: "asignado a su lugar de trabajo", AUTOMATICO: "según su lugar de trabajo", SIN_ASIGNAR: "su lugar de trabajo no tiene esquema asignado" }[empleado.esquemaPuntos.origen]})
+              {" "}({{ LUGAR: "asignado a su lugar de trabajo", AUTOMATICO: "según su lugar de trabajo", SIN_ASIGNAR: "su lugar de trabajo no tiene esquema asignado: asignalo en Configuración → Esquemas de beneficios" }[empleado.esquemaPuntos.origen]})
             </span>
             {empleado.fechaReingreso && <span className="muted"> · Reingresó el {formatFecha(empleado.fechaReingreso)}</span>}
           </span>
-          {!esquemaEditando ? (
-            <button className="link-button" onClick={() => setEsquemaEditando(true)}>cambiar</button>
-          ) : (
-            <span style={{ display: "inline-flex", gap: 8, alignItems: "center" }}>
-              <select defaultValue={empleado.esquemaManual || ""} onChange={(e) => cambiarEsquema(e.target.value)} aria-label="Esquema">
-                <option value="">Según su lugar de trabajo</option>
-                <option value="SUCURSAL">Sucursal (trabaja en dos lugares)</option>
-                <option value="FABRICA_OFICINA_DEPOSITO">Fábrica, Oficina y Depósito (trabaja en dos lugares)</option>
-              </select>
-              <button className="link-button" onClick={() => setEsquemaEditando(false)}>cancelar</button>
-            </span>
-          )}
-          {errorEsquema && <span className="pend-error">{errorEsquema}</span>}
         </div>
       )}
 

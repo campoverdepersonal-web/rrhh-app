@@ -3,6 +3,9 @@ import { pool } from "../db/pool.js";
 import {
   ESTADOS_SANCION, TIPOS_SUSPENSION, TOLERANCIA_FALTANTES, AVISO_FALTANTES_CANTIDAD,
 } from "../services/programaPuntos.js";
+import { vigenciaSanciones } from "../services/escalaSanciones.js";
+
+const hoyArgentina = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Argentina/Buenos_Aires" }).format(new Date());
 
 export const sancionesRouter = Router({ mergeParams: true });
 
@@ -33,7 +36,9 @@ async function listar(employeeId, db = pool) {
     porSancion.get(f.sancion_id).push(f);
   }
   const porId = new Map(sanciones.rows.map((s) => [s.id, s]));
-  return sanciones.rows.map((s) => serialize(s, porSancion.get(s.id) || [], porId));
+  // Vigencia calculada automáticamente (misma regla que la escala de Alertas).
+  const vigencias = vigenciaSanciones(sanciones.rows, hoyArgentina());
+  return sanciones.rows.map((s) => ({ ...serialize(s, porSancion.get(s.id) || [], porId), vigencia: vigencias.get(s.id) || null }));
 }
 
 async function leerUna(employeeId, id, db = pool) {

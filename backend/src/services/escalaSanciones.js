@@ -104,3 +104,82 @@ export function calcularEscalaSanciones(sanciones, hoy = new Date(), desde = FEC
     inconsistencias: ciclo.inconsistencias,
   };
 }
+
+// ---------------------------------------------------------------------------
+// Vigencia de cada sanción (se muestra en el legajo, se calcula sola).
+//
+// Usa la misma regla que la escala: ciclos móviles de 6 meses desde la
+// primera sanción, que se cierran antes si se llega a la suspensión. Una
+// sanción está VIGENTE mientras su ciclo está abierto y VENCE cuando el ciclo
+// termina. Como acordamos, que venza no devuelve los puntos descontados.
+//
+// No entran en la escala (y se muestran así):
+//   ANULADA          → marcada "Sin efecto" por RRHH
+//   ANTERIOR         → fecha anterior al inicio de la escala (1/1/2027)
+//   NO_DISCIPLINARIA → suspensión preventiva o por falta de trabajo
+//   MISMO_HECHO      → vinculada con otra medida por el mismo hecho: cuenta la más grave
+//
+// La fecha que cuenta es la de notificación si se cargó, y si no la de la medida.
+// filas: [{ id, mismo_hecho_id, fecha, fecha_notificacion, tipo, tipo_suspension, estado }]
+// ---------------------------------------------------------------------------
+const fechaEscala = (f) => toISO(f.fecha_notificacion || f.fecha);
+
+export function sancionesQueCuentan(filas, desde = FECHA_INICIO_ACUMULACION) {
+  const excluidas = new Map();
+  const candidatas = [];
+  for (const f of filas) {
+    if (f.estado === "SIN_EFECTO") excluidas.set(f.id, { estado: "ANULADA" });
+    else if (f.tipo === "SUSPENSION" && f.tipo_suspension && f.tipo_suspension !== "DISCIPLINARIA") excluidas.set(f.id, { estado: "NO_DISCIPLINARIA" });
+    else if (fechaEscala(f) < desde) excluidas.set(f.id, { estado: "ANTERIOR" });
+    else candidatas.push(f);
+  }
+  // Mismo hecho: de cada grupo cuenta una sola, la más grave (a igual
+  // gravedad, la primera).
+  const porHecho = new Map();
+  for (const f of candidatas) {
+    const clave = f.mismo_hecho_id || f.id;
+    const actual = porHecho.get(clave);
+    const mejor = !actual || GRAVEDAD[f.tipo] > GRAVEDAD[actual.tipo] ||
+      (GRAVEDAD[f.tipo] === GRAVEDAD[actual.tipo] && fechaEscala(f) < fechaEscala(actual));
+    if (mejor) {
+      if (actual) excluidas.set(actual.id, { estado: "MISMO_HECHO", cuentaLa: f.id });
+      porHecho.set(clave, f);
+    } else {
+      excluidas.set(f.id, { estado: "MISMO_HECHO", cuentaLa: actual.id });
+    }
+  }
+  // Las medidas de un grupo cuya "raíz" quedó afuera (anulada, etc.) también se agrupan bien,
+  // porque la clave es la misma para todo el grupo.
+  return { cuentan: [...porHecho.values()].map((f) => ({ ...f, fecha: fechaEscala(f) })), excluidas };
+}
+
+export function vigenciaSanciones(filas, hoy = new Date()) {
+  const hoyISO = toISO(hoy);
+  const { cuentan, excluidas } = sancionesQueCuentan(filas);
+  const resultado = new Map(excluidas);
+  const ordenadas = cuentan
+    .filter((s) => s.fecha <= hoyISO)
+    .sort((a, b) => (a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : GRAVEDAD[a.tipo] - GRAVEDAD[b.tipo]));
+
+  let ciclo = null;
+  const ciclos = [];
+  for (const s of ordenadas) {
+    if (!ciclo || ciclo.cerradoEl || s.fecha > ciclo.vence) {
+      ciclo = { inicio: s.fecha, vence: finDeCiclo(s.fecha), pasos: 0, cerradoEl: null, ids: [] };
+      ciclos.push(ciclo);
+    }
+    ciclo.ids.push(s.id);
+    ciclo.pasos = Math.max(ciclo.pasos + 1, PRIMER_PASO[s.tipo] + 1);
+    if (s.tipo === "SUSPENSION" || ciclo.pasos >= ESCALERA.length) ciclo.cerradoEl = s.fecha;
+  }
+  for (const c of ciclos) {
+    for (const id of c.ids) {
+      if (c.cerradoEl) resultado.set(id, { estado: "CICLO_CERRADO", cicloInicio: c.inicio, cerradoEl: c.cerradoEl });
+      else if (hoyISO > c.vence) resultado.set(id, { estado: "VENCIDA", cicloInicio: c.inicio, vencio: c.vence });
+      else resultado.set(id, { estado: "VIGENTE", cicloInicio: c.inicio, vence: c.vence });
+    }
+  }
+  // Sanciones con fecha futura (programadas): todavía no cuentan.
+  for (const s of cuentan) if (!resultado.has(s.id)) resultado.set(s.id, { estado: "FUTURA" });
+  return resultado;
+}

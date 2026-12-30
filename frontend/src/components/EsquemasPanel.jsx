@@ -3,6 +3,10 @@ import { api } from "../api.js";
 
 const NOMBRES = { SUCURSAL: "Sucursal", FABRICA_OFICINA_DEPOSITO: "Fábrica, Oficina y Depósito" };
 
+// Muestra un texto entre comillas, marcando los espacios sobrantes con "·"
+// para que se vea en qué se diferencia ("Oficina·" tiene un espacio al final).
+const mostrar = (t) => `"${String(t).replace(/^ +| +$/g, (m) => "·".repeat(m.length)).replace(/ {2,}/g, (m) => "·".repeat(m.length))}"`;
+
 // Configuración → Esquemas de beneficios (Programa de Puntos).
 // Cada lugar de trabajo pertenece a un esquema. La app lo deduce del nombre
 // (Market y Granja → Sucursal; Fábrica/Producción, Oficina, Depósito y
@@ -14,6 +18,26 @@ export default function EsquemasPanel() {
 
   const cargar = () => api.getEsquemasLugares().then(setDatos).catch((e) => setError(e.message));
   useEffect(() => { cargar(); }, []);
+
+  async function unificar(l) {
+    const otras = l.variantes.filter((v) => v.texto !== l.lugarTrabajo);
+    const ok = window.confirm(
+      `¿Unificar la escritura de "${l.lugarTrabajo}"?\n\n` +
+      otras.map((v) => `• ${mostrar(v.texto)} (${v.personas} persona${v.personas !== 1 ? "s" : ""})`).join("\n") +
+      `\n\npasa${otras.length === 1 ? "" : "n"} a escribirse "${l.lugarTrabajo}" en la ficha de cada persona.`
+    );
+    if (!ok) return;
+    setGuardando(l.clave);
+    setError(null);
+    try {
+      await api.unificarLugar(l.lugarTrabajo);
+      await cargar();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setGuardando(null);
+    }
+  }
 
   async function cambiar(lugar, valor) {
     setGuardando(lugar);
@@ -58,13 +82,24 @@ export default function EsquemasPanel() {
           </thead>
           <tbody>
             {datos?.lugares.map((l) => (
-              <tr key={l.lugarTrabajo} className={!l.esquema ? "sin-esquema" : ""}>
-                <td><strong>{l.lugarTrabajo}</strong></td>
+              <tr key={l.clave} className={!l.esquema ? "sin-esquema" : ""}>
+                <td>
+                  <strong>{l.lugarTrabajo}</strong>
+                  {l.variantes.length > 0 && (
+                    <div className="lugar-variantes">
+                      Escrito de {l.variantes.length} formas distintas en las fichas:{" "}
+                      {l.variantes.map((v) => `${mostrar(v.texto)} (${v.personas})`).join(" · ")}.{" "}
+                      <button className="link-button" disabled={guardando === l.clave} onClick={() => unificar(l)}>
+                        Unificar como "{l.lugarTrabajo}"
+                      </button>
+                    </div>
+                  )}
+                </td>
                 <td>{l.personas}</td>
                 <td>
                   <select
                     value={l.manual || ""}
-                    disabled={guardando === l.lugarTrabajo}
+                    disabled={guardando === l.clave}
                     onChange={(e) => cambiar(l.lugarTrabajo, e.target.value)}
                     aria-label={`Esquema de ${l.lugarTrabajo}`}
                   >
@@ -81,8 +116,8 @@ export default function EsquemasPanel() {
           </tbody>
         </table>
         <p className="muted" style={{ fontSize: "0.78rem", marginTop: 12, marginBottom: 0 }}>
-          Si una persona trabaja en dos lugares, su esquema se elige desde su legajo (según dónde pasa más horas en el mes).
-          {datos?.personasConEsquemaPropio > 0 && ` Hoy hay ${datos.personasConEsquemaPropio} persona(s) con esquema propio.`}
+          El esquema de cada persona sale de su lugar de trabajo, tal como figura en su ficha. Los lugares escritos con
+          distintas mayúsculas, tildes o espacios se toman como el mismo lugar.
         </p>
       </div>
     </div>

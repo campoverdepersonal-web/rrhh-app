@@ -9,7 +9,25 @@ const TIPOS = [
   { value: "SUSPENSION", label: "Suspensión" },
 ];
 const NOMBRE_TIPO = Object.fromEntries(TIPOS.map((t) => [t.value, t.label]));
-const COLOR_ESTADO = { VIGENTE: "red", EN_REVISION: "amber", SIN_EFECTO: "neutral" };
+// Vigencia calculada sola por el servidor (ciclos móviles de 6 meses desde la
+// primera sanción; se cierran antes al llegar a la suspensión).
+function textoVigencia(v, porId) {
+  if (!v) return null;
+  switch (v.estado) {
+    case "VIGENTE": return { texto: `Vigente hasta el ${formatFecha(v.vence)}`, color: "red" };
+    case "VENCIDA": return { texto: `Vencida el ${formatFecha(v.vencio)}`, color: "neutral" };
+    case "CICLO_CERRADO": return { texto: `Ciclo cerrado con la suspensión del ${formatFecha(v.cerradoEl)}`, color: "neutral" };
+    case "ANULADA": return { texto: "Anulada (sin efecto)", color: "neutral" };
+    case "ANTERIOR": return { texto: "Anterior al 1/1/2027: no cuenta en la escala", color: "neutral" };
+    case "NO_DISCIPLINARIA": return { texto: "No disciplinaria: no cuenta en la escala", color: "neutral" };
+    case "MISMO_HECHO": {
+      const otra = porId.get(v.cuentaLa);
+      return { texto: `No cuenta: mismo hecho que ${otra ? etiquetaSancion(otra).toLowerCase() : "otra medida"}`, color: "neutral" };
+    }
+    case "FUTURA": return { texto: "Notificación con fecha futura", color: "neutral" };
+    default: return null;
+  }
+}
 const INICIO_PROGRAMA = "2027-01-01";
 
 const hoy = () => new Date().toISOString().slice(0, 10);
@@ -184,21 +202,28 @@ export default function SancionesPanel({ employeeId }) {
             <div className="sancion-cabecera">
               <div className="sancion-pills">
                 <span className="status-pill red">{NOMBRE_TIPO[s.tipo]}</span>
+                {(() => { const v = textoVigencia(s.vigencia, porId); return v && <span className={`status-pill ${v.color}`}>{v.texto}</span>; })()}
+                {s.estado === "EN_REVISION" && <span className="status-pill amber">En revisión</span>}
                 {s.tipo === "SUSPENSION" && s.tipoSuspension && (
                   <span className="status-pill neutral">{defs?.tiposSuspension?.[s.tipoSuspension] || s.tipoSuspension}</span>
                 )}
                 {s.esFaltanteCaja && <span className="status-pill amber">Faltante de caja · {nombreMes(s.faltanteMes)}</span>}
-                <span className={`status-pill ${COLOR_ESTADO[s.estado]}`}>{defs?.estadosSancion?.[s.estado] || s.estado}</span>
               </div>
               <div className="sancion-acciones">
-                <label className="sancion-estado">
-                  Estado{" "}
-                  <select value={s.estado} onChange={(e) => cambiarEstado(s, e.target.value)}>
-                    <option value="VIGENTE">Vigente</option>
-                    <option value="EN_REVISION">En revisión</option>
-                    <option value="SIN_EFECTO">Sin efecto</option>
-                  </select>
-                </label>
+                {s.estado !== "SIN_EFECTO" && (
+                  <button className="link-button" onClick={() => cambiarEstado(s, s.estado === "EN_REVISION" ? "VIGENTE" : "EN_REVISION")}
+                          title="Para una sanción que se está revisando (por ejemplo, por un reclamo). Mientras tanto sigue descontando.">
+                    {s.estado === "EN_REVISION" ? "quitar revisión" : "pasar a revisión"}
+                  </button>
+                )}
+                <button className="link-button"
+                        onClick={() => {
+                          if (s.estado === "SIN_EFECTO") return cambiarEstado(s, "VIGENTE");
+                          if (window.confirm("¿Anular esta sanción (dejarla sin efecto)?\n\nQueda registrada en el legajo, pero no resta puntos ni cuenta en la escala, como si no hubiera existido.")) cambiarEstado(s, "SIN_EFECTO");
+                        }}
+                        title="Solo si la sanción se dejó sin efecto (por ejemplo, se cargó por error o se resolvió a favor de la persona).">
+                  {s.estado === "SIN_EFECTO" ? "restituir" : "anular"}
+                </button>
                 <button className="link-button" onClick={() => abrirEdicion(s)}>editar</button>
                 <button className="link-button" style={{ color: "var(--color-red)" }} onClick={() => handleEliminar(s)}>eliminar</button>
               </div>
@@ -225,6 +250,9 @@ export default function SancionesPanel({ employeeId }) {
             )}
             {s.estado === "EN_REVISION" && !hechoPrevio && !(s.tipo === "SUSPENSION" && s.tipoSuspension !== "DISCIPLINARIA") && (
               <div className="sancion-nota">En revisión: mientras tanto sigue descontando.</div>
+            )}
+            {s.vigencia?.estado === "VENCIDA" && (
+              <div className="sancion-nota">Ya no cuenta en la escala de sanciones. Los puntos descontados no se devuelven: se recuperan con los meses sin sanciones.</div>
             )}
 
             {s.esFaltanteCaja && (
@@ -315,14 +343,6 @@ export default function SancionesPanel({ employeeId }) {
             <label>
               Responsable
               <input type="text" value={form.responsable} onChange={set("responsable")} required />
-            </label>
-            <label>
-              Estado
-              <select value={form.estado} onChange={set("estado")}>
-                <option value="VIGENTE">Vigente</option>
-                <option value="EN_REVISION">En revisión (sigue descontando)</option>
-                <option value="SIN_EFECTO">Sin efecto (no resta)</option>
-              </select>
             </label>
             {!form.esFaltanteCaja && (
               <label>

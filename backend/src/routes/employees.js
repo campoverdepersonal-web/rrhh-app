@@ -8,6 +8,10 @@ import { calcularAntiguedad } from "../services/antiguedad.js";
 import { requireRole } from "../middleware/auth.js";
 import { ESQUEMAS, esquemaDeEmpleado, mapaEsquemasManuales } from "../services/programaPuntos.js";
 
+// Saca espacios sobrantes (al principio, al final y repetidos), para que un
+// mismo lugar o puesto no quede escrito de dos formas.
+const limpiarTexto = (t) => (typeof t === "string" ? t.replace(/\s+/g, " ").trim() : t);
+
 export const employeesRouter = Router();
 
 const upload = multer({
@@ -123,7 +127,7 @@ function normalizarFila(raw) {
     fechaIngreso: parsearFecha(buscarCrudo("fecha de ingreso", "fecha ingreso")),
     puesto: buscar("puesto"),
     sector: buscar("sector"),
-    lugarTrabajo: buscar("lugar de trabajo"),
+    lugarTrabajo: limpiarTexto(buscar("lugar de trabajo")),
     estado: (buscar("estado") || "ACTIVO").toUpperCase(),
   };
 }
@@ -592,7 +596,8 @@ employeesRouter.post("/:id/historial-puestos", async (req, res) => {
   const client = await pool.connect();
   try {
     const { id } = req.params;
-    const { puesto, sector, lugarTrabajo, fechaInicio, motivo } = req.body;
+    let { puesto, sector, lugarTrabajo, fechaInicio, motivo } = req.body;
+    puesto = limpiarTexto(puesto); sector = limpiarTexto(sector); lugarTrabajo = limpiarTexto(lugarTrabajo);
 
     if (!puesto || !sector || !lugarTrabajo || !fechaInicio) {
       return res.status(400).json({ error: "puesto, sector, lugarTrabajo y fechaInicio son obligatorios" });
@@ -656,7 +661,8 @@ employeesRouter.delete("/:id/historial-puestos/:historialId", async (req, res) =
 // ---------------------------------------------------------------------------
 employeesRouter.post("/", async (req, res) => {
   try {
-    const { legajo, nombre, apellido, cuil, fechaIngreso, puesto, sector, lugarTrabajo } = req.body;
+    let { legajo, nombre, apellido, cuil, fechaIngreso, puesto, sector, lugarTrabajo } = req.body;
+    puesto = limpiarTexto(puesto); sector = limpiarTexto(sector); lugarTrabajo = limpiarTexto(lugarTrabajo);
 
     if (!legajo || !nombre || !apellido || !cuil || !fechaIngreso || !puesto || !sector || !lugarTrabajo) {
       return res.status(400).json({ error: "Faltan campos obligatorios" });
@@ -684,7 +690,8 @@ employeesRouter.post("/", async (req, res) => {
 employeesRouter.put("/:id", async (req, res) => {
   try {
     const { id } = req.params;
-    const { legajo, nombre, apellido, cuil, puesto, sector, lugarTrabajo, estado } = req.body;
+    let { legajo, nombre, apellido, cuil, puesto, sector, lugarTrabajo, estado } = req.body;
+    puesto = limpiarTexto(puesto); sector = limpiarTexto(sector); lugarTrabajo = limpiarTexto(lugarTrabajo);
 
     if (legajo) {
       const enUso = await pool.query(`SELECT id FROM employees WHERE legajo = $1 AND id != $2`, [legajo, id]);
@@ -800,24 +807,6 @@ employeesRouter.post("/:id/reactivar", async (req, res) => {
   }
 });
 
-// ---------------------------------------------------------------------------
-// PUT /api/employees/:id/esquema-puntos — elige a mano el esquema de una
-// persona que trabaja en dos lugares. { esquema: null } vuelve al de su lugar.
-// ---------------------------------------------------------------------------
-employeesRouter.put("/:id/esquema-puntos", async (req, res) => {
-  const esquema = req.body?.esquema || null;
-  if (esquema && !ESQUEMAS[esquema]) return res.status(400).json({ error: "Esquema inválido" });
-  try {
-    const { rows } = await pool.query(
-      `UPDATE employees SET esquema_manual = $1, updated_at = now() WHERE id = $2 RETURNING *`, [esquema, req.params.id]);
-    if (!rows.length) return res.status(404).json({ error: "Empleado no encontrado" });
-    const e = esquemaDeEmpleado(rows[0], await mapaEsquemasManuales());
-    res.json({ ...e, nombre: e.esquema ? ESQUEMAS[e.esquema] : null });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Error al guardar el esquema" });
-  }
-});
 
 // ---------------------------------------------------------------------------
 // DELETE /api/employees/:id — elimina un empleado y todo su historial
@@ -910,7 +899,6 @@ function serializeEmployee(row) {
     fechaBaja: row.fecha_baja,
     motivoBaja: row.motivo_baja,
     fechaReingreso: row.fecha_reingreso,
-    esquemaManual: row.esquema_manual,
   };
 }
 
