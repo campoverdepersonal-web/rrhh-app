@@ -53,7 +53,11 @@ alertasRouter.get("/", async (req, res) => {
         ) t WHERE rn <= 2 ORDER BY employee_id, fecha DESC
       `),
       pool.query(
-        `SELECT employee_id, to_char(fecha, 'YYYY-MM-DD') AS fecha, tipo FROM sanciones WHERE fecha >= $1`,
+        // No cuentan las anuladas ("Sin efecto") ni las suspensiones preventivas
+        // o por falta de trabajo (no son disciplinarias).
+        `SELECT id, mismo_hecho_id, employee_id, to_char(fecha, 'YYYY-MM-DD') AS fecha, tipo FROM sanciones
+         WHERE fecha >= $1 AND estado <> 'SIN_EFECTO'
+           AND NOT (tipo = 'SUSPENSION' AND tipo_suspension IN ('PREVENTIVA', 'FALTA_TRABAJO'))`,
         [sancionesDesde]
       ),
       pool.query(
@@ -73,8 +77,18 @@ alertasRouter.get("/", async (req, res) => {
       if (!evalsPorEmpleado.has(row.employee_id)) evalsPorEmpleado.set(row.employee_id, []);
       evalsPorEmpleado.get(row.employee_id).push(row);
     }
-    const sancionesEscalaPorEmpleado = new Map();
+    // Medidas vinculadas como "mismo hecho": cuenta una sola, la más grave.
+    const GRAVEDAD = { LLAMADO_ATENCION: 1, APERCIBIMIENTO: 2, SUSPENSION: 3 };
+    const porHecho = new Map();
     for (const r of sancionesRecientesResult.rows) {
+      const clave = r.mismo_hecho_id || r.id;
+      const actual = porHecho.get(clave);
+      if (!actual || GRAVEDAD[r.tipo] > GRAVEDAD[actual.tipo] || (GRAVEDAD[r.tipo] === GRAVEDAD[actual.tipo] && r.fecha < actual.fecha)) {
+        porHecho.set(clave, r);
+      }
+    }
+    const sancionesEscalaPorEmpleado = new Map();
+    for (const r of porHecho.values()) {
       if (!sancionesEscalaPorEmpleado.has(r.employee_id)) sancionesEscalaPorEmpleado.set(r.employee_id, []);
       sancionesEscalaPorEmpleado.get(r.employee_id).push(r);
     }

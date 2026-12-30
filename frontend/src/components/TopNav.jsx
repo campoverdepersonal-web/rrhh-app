@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   Contact, LayoutDashboard, TriangleAlert, UserMinus,
-  Settings, Upload, BookOpen, UserCog, ChevronDown, LogOut, Briefcase, Shirt,
+  Settings, Upload, BookOpen, UserCog, ChevronDown, LogOut, Briefcase, Shirt, Target,
 } from "lucide-react";
 
 const PRINCIPALES = [
@@ -20,6 +20,7 @@ export default function TopNav({ vista, setVista, usuario, cerrarSesion }) {
     { id: "importar", label: "Importar", Icon: Upload },
     { id: "competencias", label: "Competencias", Icon: BookOpen },
     ...(usuario.rol !== "LIDER" ? [{ id: "puestos", label: "Puestos", Icon: Briefcase }] : []),
+    ...(usuario.rol !== "LIDER" ? [{ id: "esquemas", label: "Esquemas de beneficios", Icon: Target }] : []),
     ...(usuario.rol === "ADMIN" ? [{ id: "usuarios", label: "Usuarios", Icon: UserCog }] : []),
   ];
   const enSeccionAdmin = ADMIN_ITEMS.some((i) => i.id === vista);

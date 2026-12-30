@@ -13,7 +13,7 @@ const MODALIDADES = ["Presencial", "Virtual", "Semipresencial"];
 
 const FORM_VACIO = {
   curso: "", modalidad: MODALIDADES[0], fecha: new Date().toISOString().slice(0, 10),
-  estado: "PENDIENTE", capacitador: "", observaciones: "",
+  estado: "PENDIENTE", capacitador: "", observaciones: "", fechaFinalizacion: "",
 };
 
 export default function CursosPanel({ employeeId }) {
@@ -46,6 +46,7 @@ export default function CursosPanel({ employeeId }) {
       estado: c.estado,
       capacitador: c.capacitador || "",
       observaciones: c.observaciones || "",
+      fechaFinalizacion: toInputDate(c.fechaFinalizacion),
     });
     setEditandoId(c.id);
     setFormVisible(true);
@@ -113,6 +114,8 @@ export default function CursosPanel({ employeeId }) {
             <strong>{c.curso}</strong>
             <div className="muted" style={{ fontSize: "0.8rem" }}>
               {c.modalidad || "Modalidad no especificada"} · {formatFecha(c.fecha)}
+              {c.fechaFinalizacion && ` · Finalizó: ${formatFecha(c.fechaFinalizacion)}`}
+              {c.cargadoPor && ` · Cargó: ${c.cargadoPor}`}
               {c.capacitador && ` · Capacitador: ${c.capacitador}`}
             </div>
             {c.observaciones && (
@@ -156,6 +159,10 @@ export default function CursosPanel({ employeeId }) {
             <label>
               Fecha
               <input type="date" value={form.fecha} onChange={(e) => setForm({ ...form, fecha: e.target.value })} />
+            </label>
+            <label>
+              Fecha de finalización <span className="muted">(si es distinta)</span>
+              <input type="date" value={form.fechaFinalizacion} onChange={(e) => setForm({ ...form, fechaFinalizacion: e.target.value })} />
             </label>
             <label>
               Estado

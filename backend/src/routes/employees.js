@@ -6,6 +6,7 @@ import { parsearFecha, detectarFormatoFechas } from "../services/importarExcel.j
 import { calcularPeriodoPrueba } from "../services/periodoPrueba.js";
 import { calcularAntiguedad } from "../services/antiguedad.js";
 import { requireRole } from "../middleware/auth.js";
+import { ESQUEMAS, esquemaDeEmpleado, mapaEsquemasManuales } from "../services/programaPuntos.js";
 
 export const employeesRouter = Router();
 
@@ -549,10 +550,11 @@ employeesRouter.get("/:id", async (req, res) => {
     if (!/^\d+$/.test(String(id))) return res.status(404).json({ error: "Empleado no encontrado" });
 
     // Las tres consultas se hacen a la vez (antes iban una detrás de otra).
-    const [empleadoResult, historialPuestos, evaluacionesPeriodoPrueba] = await Promise.all([
+    const [empleadoResult, historialPuestos, evaluacionesPeriodoPrueba, esquemasManuales] = await Promise.all([
       pool.query("SELECT * FROM employees WHERE id = $1", [id]),
       pool.query(`SELECT * FROM historial_puestos WHERE employee_id = $1 ORDER BY fecha_inicio DESC`, [id]),
       pool.query(`SELECT * FROM periodo_prueba_evaluaciones WHERE employee_id = $1 ORDER BY fecha DESC`, [id]),
+      mapaEsquemasManuales(),
     ]);
     if (empleadoResult.rows.length === 0) {
       return res.status(404).json({ error: "Empleado no encontrado" });
@@ -569,6 +571,10 @@ employeesRouter.get("/:id", async (req, res) => {
       periodoPrueba,
       historialPuestos: historialPuestos.rows.map(serializeHistorialPuesto),
       historialDecisionesPeriodoPrueba: evaluacionesPeriodoPrueba.rows.map(serializeEvaluacionPeriodoPrueba),
+      esquemaPuntos: (() => {
+        const e = esquemaDeEmpleado(empleado, esquemasManuales);
+        return { ...e, nombre: e.esquema ? ESQUEMAS[e.esquema] : null };
+      })(),
     });
   } catch (err) {
     console.error(err);
@@ -752,21 +758,64 @@ employeesRouter.post("/:id/baja", async (req, res) => {
 // POST /api/employees/:id/reactivar — corrige una baja cargada por error,
 // vuelve al empleado a estado Activo y limpia fecha/motivo de baja.
 // ---------------------------------------------------------------------------
+// Body: { motivo: "ERROR" | "REINGRESO", fechaReingreso: "AAAA-MM-DD" }
+//   ERROR     → la baja se había cargado por error (todo sigue como antes).
+//   REINGRESO → la persona vuelve a la empresa: se guarda la fecha de
+//               reingreso (en el Programa de Puntos arranca con base 100 y
+//               méritos 0) y la baja anterior queda registrada en el historial
+//               de cambios, para no perderla.
 employeesRouter.post("/:id/reactivar", async (req, res) => {
+  const { id } = req.params;
+  const motivo = req.body?.motivo === "REINGRESO" ? "REINGRESO" : "ERROR";
+  const fechaReingreso = req.body?.fechaReingreso;
+  if (motivo === "REINGRESO" && !/^\d{4}-\d{2}-\d{2}$/.test(fechaReingreso || "")) {
+    return res.status(400).json({ error: "Indicá la fecha de reingreso" });
+  }
+  const client = await pool.connect();
   try {
-    const { id } = req.params;
-    const { rows } = await pool.query(
-      `UPDATE employees SET estado = 'ACTIVO', fecha_baja = NULL, motivo_baja = NULL, updated_at = now()
+    await client.query("BEGIN");
+    const actual = await client.query(`SELECT * FROM employees WHERE id = $1 FOR UPDATE`, [id]);
+    if (!actual.rows.length) { await client.query("ROLLBACK"); return res.status(404).json({ error: "Empleado no encontrado" }); }
+    const antes = actual.rows[0];
+    const usuario = req.usuario?.nombre || req.usuario?.email || "sistema";
+    const registrar = (campo, anterior, nuevo) => client.query(
+      `INSERT INTO historial_cambios (tabla, registro_id, usuario, campo_modificado, valor_anterior, valor_nuevo)
+       VALUES ('employees', $1, $2, $3, $4, $5)`, [id, usuario, campo, anterior, nuevo]);
+    await registrar("reactivacion", `${antes.estado}${antes.fecha_baja ? " · baja " + String(antes.fecha_baja instanceof Date ? antes.fecha_baja.toISOString().slice(0, 10) : antes.fecha_baja).slice(0, 10) : ""}${antes.motivo_baja ? " · " + antes.motivo_baja : ""}`,
+      motivo === "REINGRESO" ? `Reingreso ${fechaReingreso}` : "Baja cargada por error");
+    const { rows } = await client.query(
+      `UPDATE employees SET estado = 'ACTIVO', fecha_baja = NULL, motivo_baja = NULL, updated_at = now(),
+              fecha_reingreso = CASE WHEN $2 THEN $3::date ELSE fecha_reingreso END
        WHERE id = $1 RETURNING *`,
-      [id]
+      [id, motivo === "REINGRESO", motivo === "REINGRESO" ? fechaReingreso : null]
     );
-    if (rows.length === 0) {
-      return res.status(404).json({ error: "Empleado no encontrado" });
-    }
+    await client.query("COMMIT");
     res.json(serializeEmployee(rows[0]));
   } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
     console.error(err);
     res.status(500).json({ error: "Error al reactivar el empleado" });
+  } finally {
+    client.release();
+  }
+});
+
+// ---------------------------------------------------------------------------
+// PUT /api/employees/:id/esquema-puntos — elige a mano el esquema de una
+// persona que trabaja en dos lugares. { esquema: null } vuelve al de su lugar.
+// ---------------------------------------------------------------------------
+employeesRouter.put("/:id/esquema-puntos", async (req, res) => {
+  const esquema = req.body?.esquema || null;
+  if (esquema && !ESQUEMAS[esquema]) return res.status(400).json({ error: "Esquema inválido" });
+  try {
+    const { rows } = await pool.query(
+      `UPDATE employees SET esquema_manual = $1, updated_at = now() WHERE id = $2 RETURNING *`, [esquema, req.params.id]);
+    if (!rows.length) return res.status(404).json({ error: "Empleado no encontrado" });
+    const e = esquemaDeEmpleado(rows[0], await mapaEsquemasManuales());
+    res.json({ ...e, nombre: e.esquema ? ESQUEMAS[e.esquema] : null });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Error al guardar el esquema" });
   }
 });
 
@@ -860,6 +909,8 @@ function serializeEmployee(row) {
     estado: row.estado,
     fechaBaja: row.fecha_baja,
     motivoBaja: row.motivo_baja,
+    fechaReingreso: row.fecha_reingreso,
+    esquemaManual: row.esquema_manual,
   };
 }
 

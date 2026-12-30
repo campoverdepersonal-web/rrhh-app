@@ -1,6 +1,7 @@
 import { useState } from "react";
 import * as XLSX from "xlsx";
 import { api } from "../api.js";
+import { usePuntosDefiniciones } from "../programaPuntos.js";
 import HistorialTable from "./HistorialTable.jsx";
 
 function descargarPlantilla(nombreArchivo, hojaNombre, datos, anchos) {
@@ -88,12 +89,15 @@ const TIPOS = [
     historialTipo: "evaluaciones",
     label: "Evaluaciones",
     titulo: "Importar evaluaciones de desempeño",
-    descripcion: "Cada fila agrega una evaluación nueva al historial del empleado.",
-    columnas: ["Legajo — debe existir en el sistema", "Fecha — formato DD/MM/AAAA", "Evaluador — obligatorio", "Puntaje total — número de 0 a 10 (opcional)", "Resultado, Observaciones — opcionales"],
+    descripcion: "Cada fila agrega una evaluación al historial del empleado. Elegí abajo el tipo y el período para todo el archivo. Si volvés a subir la misma evaluación (misma persona, fecha, evaluador y tipo), se actualiza en vez de duplicarse.",
+    columnas: ["Legajo — debe existir en el sistema", "Fecha — formato DD/MM/AAAA", "Evaluador — obligatorio", "Puntaje total — número de 0 a 10 (es el que usa el Programa de Puntos)", "Resultado, Observaciones — opcionales", "Tipo, Período — opcionales: si una fila los trae, mandan sobre lo elegido abajo (Tipo: 1ra semestral, 2da semestral o Período de prueba; Período: Piloto o 2027/2028)"],
     plantilla: () => descargarPlantilla("plantilla-evaluaciones.xlsx", "Evaluaciones", [
-      { "Legajo": "L-0001", "Fecha": "01/06/2026", "Evaluador": "Ana Torres", "Puntaje total": "8.5", "Resultado": "Cumple expectativas", "Observaciones": "Buen desempeño general" },
-    ], [10, 14, 16, 12, 22, 30]),
+      { "Legajo": "L-0001", "Fecha": "15/11/2027", "Evaluador": "Ana Torres", "Puntaje total": "8.5", "Resultado": "Cumple expectativas", "Observaciones": "Buen desempeño general", "Tipo": "", "Período": "" },
+    ], [10, 14, 16, 12, 22, 30, 18, 12]),
     importar: api.importarEvaluaciones,
+    pideTipoPeriodo: true,
+    tipoPorFila: true,
+    muestraActualizados: true,
   },
   {
     id: "evaluaciones-competencias",
@@ -108,17 +112,18 @@ const TIPOS = [
     ], [10, 16, 16, 40, 20, 14]),
     importar: api.importarEvaluacionesCompetencias,
     resultadoCustom: true,
+    pideTipoPeriodo: true,
   },
   {
     id: "sanciones",
     historialTipo: "sanciones",
     label: "Sanciones",
     titulo: "Importar sanciones",
-    descripcion: "Cada fila agrega una sanción nueva al historial del empleado.",
-    columnas: ["Legajo — debe existir en el sistema", "Fecha — formato DD/MM/AAAA", "Motivo, Responsable — obligatorios", "Tipo — Apercibimiento, Llamado de Atención o Suspensión"],
+    descripcion: "Cada fila agrega una sanción nueva al historial del empleado. Si una fila es idéntica a una sanción ya cargada, se omite. Los faltantes de caja se cargan desde el legajo (pestaña Sanciones), no por esta importación.",
+    columnas: ["Legajo — debe existir en el sistema", "Fecha — fecha de la medida, formato DD/MM/AAAA", "Motivo, Responsable — obligatorios", "Tipo — Apercibimiento, Llamado de Atención o Suspensión", "Fecha del hecho, Fecha de notificación — opcionales, si son distintas", "Tipo de suspensión — Disciplinaria, Preventiva o Por falta de trabajo (si no se indica: Disciplinaria)", "Estado — Vigente, En revisión o Sin efecto (si no se indica: Vigente)"],
     plantilla: () => descargarPlantilla("plantilla-sanciones.xlsx", "Sanciones", [
-      { "Legajo": "L-0002", "Fecha": "01/05/2026", "Motivo": "Llegada tarde reiterada", "Tipo": "Llamado de Atención", "Responsable": "Ana Torres" },
-    ], [10, 14, 30, 20, 20]),
+      { "Legajo": "L-0002", "Fecha": "10/01/2027", "Motivo": "Llegada tarde reiterada", "Tipo": "Llamado de Atención", "Responsable": "Ana Torres", "Fecha del hecho": "08/01/2027", "Fecha de notificación": "", "Tipo de suspensión": "", "Estado": "" },
+    ], [10, 14, 30, 20, 20, 16, 20, 20, 12]),
     importar: api.importarSanciones,
   },
   {
@@ -126,11 +131,11 @@ const TIPOS = [
     historialTipo: "cursos",
     label: "Cursos",
     titulo: "Importar cursos y capacitaciones",
-    descripcion: "Cada fila agrega un curso nuevo al historial del empleado.",
-    columnas: ["Legajo — debe existir en el sistema", "Curso — obligatorio", "Modalidad, Fecha — opcionales (fecha en DD/MM/AAAA)", "Estado — Pendiente, En curso, Completado o No completado (opcional, por defecto Pendiente)", "Capacitador, Observaciones — opcionales"],
+    descripcion: "Cada fila agrega un curso nuevo al historial del empleado. Si una fila es idéntica a un curso ya cargado, se omite.",
+    columnas: ["Legajo — debe existir en el sistema", "Curso — obligatorio", "Modalidad, Fecha — opcionales (fecha en DD/MM/AAAA)", "Estado — Pendiente, En curso, Completado o No completado (opcional, por defecto Pendiente)", "Capacitador, Observaciones — opcionales", "Fecha de finalización — opcional, si es distinta de la fecha"],
     plantilla: () => descargarPlantilla("plantilla-cursos.xlsx", "Cursos", [
-      { "Legajo": "L-0003", "Curso": "Atención al cliente", "Modalidad": "Virtual", "Fecha": "01/04/2026", "Estado": "Completado", "Capacitador": "Instituto XYZ", "Observaciones": "Muy buena participación" },
-    ], [10, 30, 16, 14, 16, 20, 30]),
+      { "Legajo": "L-0003", "Curso": "Atención al cliente", "Modalidad": "Virtual", "Fecha": "01/04/2027", "Estado": "Completado", "Capacitador": "Instituto XYZ", "Observaciones": "Muy buena participación", "Fecha de finalización": "15/04/2027" },
+    ], [10, 30, 16, 14, 16, 20, 30, 18]),
     importar: api.importarCursos,
   },
   {
@@ -176,6 +181,9 @@ export default function ImportarPanel({ onImportado }) {
   const [enviando, setEnviando] = useState(false);
   const [resultado, setResultado] = useState(null);
   const [error, setError] = useState(null);
+  const [tipoEval, setTipoEval] = useState("");
+  const [periodoEval, setPeriodoEval] = useState("");
+  const defs = usePuntosDefiniciones();
 
   const tipo = TIPOS.find((t) => t.id === tipoId);
 
@@ -188,11 +196,17 @@ export default function ImportarPanel({ onImportado }) {
 
   async function handleImportar() {
     if (!archivo) return;
+    if (tipo.pideTipoPeriodo && !tipo.tipoPorFila && !tipoEval) {
+      setError("Elegí el tipo de evaluación antes de importar.");
+      return;
+    }
     setEnviando(true);
     setError(null);
     setResultado(null);
     try {
-      const data = await tipo.importar(archivo);
+      const data = tipo.pideTipoPeriodo
+        ? await tipo.importar(archivo, { tipo: tipoEval, periodo: periodoEval })
+        : await tipo.importar(archivo);
       setResultado(data);
       setArchivo(null);
       onImportado?.();
@@ -246,6 +260,26 @@ export default function ImportarPanel({ onImportado }) {
             style={{ marginBottom: 12 }}
           />
           <br />
+          {tipo.pideTipoPeriodo && (
+            <div className="import-tipo-periodo">
+              <label>
+                Tipo de evaluación{tipo.tipoPorFila ? " (para las filas sin columna Tipo)" : ""}
+                <select value={tipoEval} onChange={(e) => setTipoEval(e.target.value)}>
+                  <option value="">Elegí…</option>
+                  <option value="SEMESTRAL_1">1ra evaluación semestral (personal efectivo)</option>
+                  <option value="SEMESTRAL_2">2da evaluación semestral (personal efectivo)</option>
+                  <option value="PERIODO_PRUEBA">Evaluación de período de prueba</option>
+                </select>
+              </label>
+              <label>
+                Período
+                <select value={periodoEval} onChange={(e) => setPeriodoEval(e.target.value)}>
+                  <option value="">Según la fecha de cada evaluación</option>
+                  {(defs?.periodos || []).map((p) => <option key={p.codigo} value={p.codigo}>{p.nombre}</option>)}
+                </select>
+              </label>
+            </div>
+          )}
           <button className="btn-primary" onClick={handleImportar} disabled={!archivo || enviando}>
             {enviando ? "Importando…" : "Importar"}
           </button>
@@ -264,13 +298,19 @@ export default function ImportarPanel({ onImportado }) {
                 {(tipo.muestraActualizados || tipo.resultadoActualizarPuesto) && (
                   <div>
                     <div className="fact-label">Actualizados</div>
-                    <div className="fact-value" style={{ color: "var(--color-primary)" }}>{resultado.actualizados}</div>
+                    <div className="fact-value" style={{ color: "var(--color-primary)" }}>{resultado.actualizados ?? 0}</div>
                   </div>
                 )}
                 {tipo.mostrarDuplicados && (
                   <div>
                     <div className="fact-label">Ya existían</div>
                     <div className="fact-value">{resultado.omitidosPorDuplicado || 0}</div>
+                  </div>
+                )}
+                {resultado.repetidos > 0 && (
+                  <div>
+                    <div className="fact-label">Repetidos (omitidos)</div>
+                    <div className="fact-value">{resultado.repetidos}</div>
                   </div>
                 )}
                 <div>

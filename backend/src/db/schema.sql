@@ -264,3 +264,82 @@ CREATE INDEX IF NOT EXISTS idx_cursos_employee ON cursos_capacitaciones(employee
 CREATE INDEX IF NOT EXISTS idx_evaluaciones_teoricas_employee ON evaluaciones_teoricas(employee_id);
 CREATE INDEX IF NOT EXISTS idx_evaluacion_competencias_evaluacion ON evaluacion_competencias(evaluacion_id);
 CREATE INDEX IF NOT EXISTS idx_periodo_prueba_employee_fecha ON periodo_prueba_evaluaciones(employee_id, fecha DESC);
+
+-- ===========================================================================
+-- PROGRAMA DE PUNTOS — Etapa 1A: datos nuevos en el legajo
+-- Solo se AGREGAN columnas y tablas; ningún dato existente se modifica.
+-- ===========================================================================
+
+-- Sanciones -----------------------------------------------------------------
+-- fecha               = fecha de la medida (la que ya existía)
+-- fecha_hecho         = fecha del hecho, si es distinta (si es anterior al
+--                       1/1/2027, la sanción no resta puntos)
+-- fecha_notificacion  = fecha de notificación, si es distinta (desde ahí resta)
+ALTER TABLE sanciones ADD COLUMN IF NOT EXISTS estado VARCHAR(20) NOT NULL DEFAULT 'VIGENTE';
+ALTER TABLE sanciones DROP CONSTRAINT IF EXISTS sanciones_estado_check;
+ALTER TABLE sanciones ADD CONSTRAINT sanciones_estado_check CHECK (estado IN ('VIGENTE', 'EN_REVISION', 'SIN_EFECTO'));
+ALTER TABLE sanciones ADD COLUMN IF NOT EXISTS estado_actualizado_por VARCHAR(160);
+ALTER TABLE sanciones ADD COLUMN IF NOT EXISTS estado_actualizado_at TIMESTAMP;
+ALTER TABLE sanciones ADD COLUMN IF NOT EXISTS fecha_hecho DATE;
+ALTER TABLE sanciones ADD COLUMN IF NOT EXISTS fecha_notificacion DATE;
+ALTER TABLE sanciones ADD COLUMN IF NOT EXISTS tipo_suspension VARCHAR(20);
+ALTER TABLE sanciones DROP CONSTRAINT IF EXISTS sanciones_tipo_suspension_check;
+ALTER TABLE sanciones ADD CONSTRAINT sanciones_tipo_suspension_check
+  CHECK (tipo_suspension IS NULL OR tipo_suspension IN ('DISCIPLINARIA', 'PREVENTIVA', 'FALTA_TRABAJO'));
+-- "Mismo hecho": vínculo con otra medida de la misma persona. Resta solo la
+-- de más puntos (se calcula en la Etapa 1B).
+ALTER TABLE sanciones ADD COLUMN IF NOT EXISTS mismo_hecho_id INTEGER REFERENCES sanciones(id) ON DELETE SET NULL;
+-- Faltantes de caja: una medida por persona y por mes, con el detalle de cada
+-- faltante en la tabla faltantes_caja.
+ALTER TABLE sanciones ADD COLUMN IF NOT EXISTS es_faltante_caja BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE sanciones ADD COLUMN IF NOT EXISTS faltante_mes DATE;             -- primer día del mes de los faltantes
+ALTER TABLE sanciones ADD COLUMN IF NOT EXISTS sin_tolerancia BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE sanciones ADD COLUMN IF NOT EXISTS sin_tolerancia_motivo TEXT;
+ALTER TABLE sanciones ADD COLUMN IF NOT EXISTS responsable_sin_definir BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE sanciones ADD COLUMN IF NOT EXISTS cargado_por VARCHAR(160);
+ALTER TABLE sanciones ADD COLUMN IF NOT EXISTS cargado_por_id INTEGER;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_faltante_por_mes ON sanciones(employee_id, faltante_mes)
+  WHERE es_faltante_caja AND estado <> 'SIN_EFECTO';
+
+CREATE TABLE IF NOT EXISTS faltantes_caja (
+  id            SERIAL PRIMARY KEY,
+  sancion_id    INTEGER NOT NULL REFERENCES sanciones(id) ON DELETE CASCADE,
+  fecha         DATE NOT NULL,
+  monto         NUMERIC(12,2) NOT NULL CHECK (monto > 0),
+  detalle       TEXT,
+  cargado_por   VARCHAR(160),
+  created_at    TIMESTAMP NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_faltantes_sancion ON faltantes_caja(sancion_id);
+
+-- Evaluaciones --------------------------------------------------------------
+-- tipo: 1ra / 2da evaluación semestral (personal efectivo) o período de prueba.
+-- periodo: año del programa al que corresponde (ej. "2027-2028"), así una
+-- evaluación cargada tarde cuenta en el período evaluado.
+ALTER TABLE evaluaciones_desempeno ADD COLUMN IF NOT EXISTS tipo VARCHAR(20);
+ALTER TABLE evaluaciones_desempeno DROP CONSTRAINT IF EXISTS evaluaciones_tipo_check;
+ALTER TABLE evaluaciones_desempeno ADD CONSTRAINT evaluaciones_tipo_check
+  CHECK (tipo IS NULL OR tipo IN ('SEMESTRAL_1', 'SEMESTRAL_2', 'PERIODO_PRUEBA'));
+ALTER TABLE evaluaciones_desempeno ADD COLUMN IF NOT EXISTS periodo VARCHAR(20);
+ALTER TABLE evaluaciones_desempeno ADD COLUMN IF NOT EXISTS cargado_por VARCHAR(160);
+
+-- Capacitaciones, comentarios: fecha de finalización y quién cargó -----------
+ALTER TABLE cursos_capacitaciones ADD COLUMN IF NOT EXISTS fecha_finalizacion DATE;
+ALTER TABLE cursos_capacitaciones ADD COLUMN IF NOT EXISTS cargado_por VARCHAR(160);
+ALTER TABLE comentarios_lider ADD COLUMN IF NOT EXISTS cargado_por VARCHAR(160);
+
+-- Empleados: reingreso y esquema elegido a mano (si trabaja en dos lugares) --
+ALTER TABLE employees ADD COLUMN IF NOT EXISTS fecha_reingreso DATE;
+ALTER TABLE employees ADD COLUMN IF NOT EXISTS esquema_manual VARCHAR(30);
+ALTER TABLE employees DROP CONSTRAINT IF EXISTS employees_esquema_manual_check;
+ALTER TABLE employees ADD CONSTRAINT employees_esquema_manual_check
+  CHECK (esquema_manual IS NULL OR esquema_manual IN ('SUCURSAL', 'FABRICA_OFICINA_DEPOSITO'));
+
+-- Esquema por lugar de trabajo (lo que RRHH corrige a mano; el resto se
+-- deduce del nombre del lugar) ---------------------------------------------
+CREATE TABLE IF NOT EXISTS lugares_esquema (
+  lugar_trabajo    VARCHAR(120) PRIMARY KEY,
+  esquema          VARCHAR(30) NOT NULL CHECK (esquema IN ('SUCURSAL', 'FABRICA_OFICINA_DEPOSITO')),
+  actualizado_por  VARCHAR(160),
+  actualizado_at   TIMESTAMP NOT NULL DEFAULT now()
+);

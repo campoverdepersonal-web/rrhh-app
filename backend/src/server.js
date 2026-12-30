@@ -18,6 +18,7 @@ import { alertasRouter } from "./routes/alertas.js";
 import { historialRouter } from "./routes/historial.js";
 import { importarUniformesRouter } from "./routes/importarUniformes.js";
 import { puestosRouter } from "./routes/puestos.js";
+import { programaPuntosRouter } from "./routes/programaPuntos.js";
 import { aplicarEsquema } from "./db/aplicarEsquema.js";
 import { requireAuth } from "./middleware/auth.js";
 
@@ -46,6 +47,7 @@ app.use("/api/uniformes", requireAuth, catalogoRouter);
 app.use("/api/alertas", requireAuth, alertasRouter);
 app.use("/api/historial", requireAuth, historialRouter);
 app.use("/api/puestos", requireAuth, puestosRouter);
+app.use("/api/programa-puntos", requireAuth, programaPuntosRouter);
 app.use("/api/employees", requireAuth, importarEvaluacionesCompetenciasRouter);
 
 app.use((req, res) => res.status(404).json({ error: "No encontrado" }));

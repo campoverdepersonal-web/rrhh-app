@@ -1,5 +1,22 @@
 import { Router } from "express";
 import { pool } from "../db/pool.js";
+import { TIPOS_EVALUACION, esPeriodoValido, periodoDeFecha, nombrePeriodo } from "../services/programaPuntos.js";
+
+// Tipo y período de la evaluación (Programa de Puntos). En un alta son
+// obligatorios; si no viene el período, se deduce de la fecha.
+function validarTipoPeriodo(body, esAlta) {
+  const c = {};
+  if (esAlta || body.tipo !== undefined) {
+    if (!TIPOS_EVALUACION[body.tipo]) return { error: "Elegí el tipo de evaluación (1ra semestral, 2da semestral o período de prueba)" };
+    c.tipo = body.tipo;
+  }
+  if (esAlta || body.periodo !== undefined) {
+    const periodo = body.periodo || periodoDeFecha(body.fecha);
+    if (periodo && !esPeriodoValido(periodo)) return { error: "Período inválido" };
+    c.periodo = periodo || null;
+  }
+  return { campos: c };
+}
 
 export const evaluacionesRouter = Router({ mergeParams: true });
 
@@ -40,15 +57,19 @@ evaluacionesRouter.post("/", async (req, res) => {
     if (!fecha || !evaluador) {
       return res.status(400).json({ error: "fecha y evaluador son obligatorios" });
     }
+    const tp = validarTipoPeriodo(req.body, true);
+    if (tp.error) return res.status(400).json({ error: tp.error });
 
     await client.query("BEGIN");
 
     const { rows } = await client.query(
-      `INSERT INTO evaluaciones_desempeno (employee_id, fecha, evaluador, puntaje_total, objetivos, observaciones, resultado)
-       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
+      `INSERT INTO evaluaciones_desempeno (employee_id, fecha, evaluador, puntaje_total, objetivos, observaciones, resultado,
+                                           tipo, periodo, cargado_por)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`,
       [
         employeeId, fecha, evaluador, puntajeTotal ?? null,
         objetivos ? JSON.stringify(objetivos) : null, observaciones || null, resultado || null,
+        tp.campos.tipo, tp.campos.periodo, req.usuario?.nombre || null,
       ]
     );
     const evaluacion = rows[0];
@@ -70,8 +91,10 @@ evaluacionesRouter.post("/", async (req, res) => {
 evaluacionesRouter.put("/:id", async (req, res) => {
   const client = await pool.connect();
   try {
-    const { id } = req.params;
+    const { id, employeeId } = req.params;
     const { fecha, evaluador, puntajeTotal, observaciones, resultado, competenciasEvaluadas } = req.body;
+    const tp = validarTipoPeriodo(req.body, false);
+    if (tp.error) return res.status(400).json({ error: tp.error });
 
     await client.query("BEGIN");
 
@@ -81,9 +104,12 @@ evaluacionesRouter.put("/:id", async (req, res) => {
          evaluador = COALESCE($2, evaluador),
          puntaje_total = $3,
          observaciones = $4,
-         resultado = $5
-       WHERE id = $6 RETURNING *`,
-      [fecha || null, evaluador || null, puntajeTotal ?? null, observaciones || null, resultado || null, id]
+         resultado = $5,
+         tipo = CASE WHEN $8 THEN $9 ELSE tipo END,
+         periodo = CASE WHEN $10 THEN $11 ELSE periodo END
+       WHERE id = $6 AND employee_id = $7 RETURNING *`,
+      [fecha || null, evaluador || null, puntajeTotal ?? null, observaciones || null, resultado || null, id, employeeId,
+       tp.campos.tipo !== undefined, tp.campos.tipo ?? null, tp.campos.periodo !== undefined, tp.campos.periodo ?? null]
     );
 
     if (rows.length === 0) {
@@ -120,8 +146,8 @@ evaluacionesRouter.put("/:id", async (req, res) => {
 // DELETE /api/employees/:employeeId/evaluaciones/:id
 evaluacionesRouter.delete("/:id", async (req, res) => {
   try {
-    const { id } = req.params;
-    const { rows } = await pool.query(`DELETE FROM evaluaciones_desempeno WHERE id = $1 RETURNING id`, [id]);
+    const { id, employeeId } = req.params;
+    const { rows } = await pool.query(`DELETE FROM evaluaciones_desempeno WHERE id = $1 AND employee_id = $2 RETURNING id`, [id, employeeId]);
     if (rows.length === 0) {
       return res.status(404).json({ error: "Evaluación no encontrada" });
     }
@@ -161,6 +187,11 @@ function serialize(row, competenciasEvaluadas = []) {
     objetivos: row.objetivos,
     observaciones: row.observaciones,
     resultado: row.resultado,
+    tipo: row.tipo,
+    tipoNombre: row.tipo ? TIPOS_EVALUACION[row.tipo] : null,
+    periodo: row.periodo,
+    periodoNombre: nombrePeriodo(row.periodo),
+    cargadoPor: row.cargado_por,
     competenciasEvaluadas,
   };
 }

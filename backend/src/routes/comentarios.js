@@ -34,9 +34,9 @@ comentariosRouter.post("/", async (req, res) => {
     }
 
     const { rows } = await pool.query(
-      `INSERT INTO comentarios_lider (employee_id, fecha, lider, tipo, comentario, lugar_trabajo)
-       VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
-      [employeeId, fecha, lider, tipo, comentario, lugarTrabajo || null]
+      `INSERT INTO comentarios_lider (employee_id, fecha, lider, tipo, comentario, lugar_trabajo, cargado_por)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
+      [employeeId, fecha, lider, tipo, comentario, lugarTrabajo || null, req.usuario?.nombre || null]
     );
 
     res.status(201).json(serialize(rows[0]));
@@ -63,8 +63,8 @@ comentariosRouter.put("/:id", async (req, res) => {
          tipo = COALESCE($3, tipo),
          comentario = COALESCE($4, comentario),
          lugar_trabajo = $5
-       WHERE id = $6 RETURNING *`,
-      [fecha || null, lider || null, tipo || null, comentario || null, lugarTrabajo || null, id]
+       WHERE id = $6 AND employee_id = $7 RETURNING *`,
+      [fecha || null, lider || null, tipo || null, comentario || null, lugarTrabajo || null, id, req.params.employeeId]
     );
 
     if (rows.length === 0) {
@@ -81,8 +81,8 @@ comentariosRouter.put("/:id", async (req, res) => {
 // DELETE /api/employees/:employeeId/comentarios/:id
 comentariosRouter.delete("/:id", async (req, res) => {
   try {
-    const { id } = req.params;
-    const { rows } = await pool.query(`DELETE FROM comentarios_lider WHERE id = $1 RETURNING id`, [id]);
+    const { id, employeeId } = req.params;
+    const { rows } = await pool.query(`DELETE FROM comentarios_lider WHERE id = $1 AND employee_id = $2 RETURNING id`, [id, employeeId]);
 
     if (rows.length === 0) {
       return res.status(404).json({ error: "Comentario no encontrado" });
@@ -103,5 +103,6 @@ function serialize(row) {
     tipo: row.tipo,
     comentario: row.comentario,
     lugarTrabajo: row.lugar_trabajo,
+    cargadoPor: row.cargado_por,
   };
 }

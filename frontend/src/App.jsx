@@ -19,6 +19,7 @@ const cargarVistas = {
   bajas: () => import("./components/BajasPanel.jsx"),
   puestos: () => import("./components/PuestosPanel.jsx"),
   uniformes: () => import("./components/ReporteTallesPanel.jsx"),
+  esquemas: () => import("./components/EsquemasPanel.jsx"),
 };
 const DashboardRRHH = lazyConRecarga(cargarVistas.dashboard);
 const UsuariosPanel = lazyConRecarga(cargarVistas.usuarios);
@@ -28,6 +29,7 @@ const AlertasPanel = lazyConRecarga(cargarVistas.alertas);
 const BajasPanel = lazyConRecarga(cargarVistas.bajas);
 const PuestosPanel = lazyConRecarga(cargarVistas.puestos);
 const ReporteTallesPanel = lazyConRecarga(cargarVistas.uniformes);
+const EsquemasPanel = lazyConRecarga(cargarVistas.esquemas);
 
 // Unos segundos después de entrar, se descargan en segundo plano las
 // pestañas del legajo y las demás secciones, para que al abrirlas no haya
@@ -212,6 +214,7 @@ export default function App() {
           {vista === "puestos" && usuario.rol !== "LIDER" && (
             <PuestosPanel onRenombrado={() => { cacheLegajos.current.clear(); cargarListado(); if (seleccionadoId) refrescarDetalle(seleccionadoId); }} />
           )}
+          {vista === "esquemas" && usuario.rol !== "LIDER" && <EsquemasPanel />}
           {vista === "alertas" && <AlertasPanel onVerLegajo={(id) => { seleccionar(id); setVista("legajos"); }} />}
           {vista === "uniformes" && <ReporteTallesPanel onVerLegajo={(id) => { seleccionar(id); setVista("legajos"); }} />}
           {vista === "bajas" && <BajasPanel usuario={usuario} />}

@@ -62,7 +62,9 @@ async function request(path, { reintentar, ...options } = {}) {
   }
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
-    throw new Error(body.error || `Error ${res.status}`);
+    // El error lleva también el estado y el resto de la respuesta (por ejemplo,
+    // el id de la medida de faltantes que ya existe en ese mes).
+    throw Object.assign(new Error(body.error || `Error ${res.status}`), { status: res.status, datos: body });
   }
   return res.json();
 }
@@ -73,9 +75,10 @@ function post(path, data) {
 function put(path, data) {
   return request(path, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
 }
-function importarArchivo(path, file) {
+function importarArchivo(path, file, extras = {}) {
   const formData = new FormData();
   formData.append("archivo", file);
+  for (const [k, v] of Object.entries(extras)) if (v) formData.append(k, v);
   return request(path, { method: "POST", body: formData });
 }
 
@@ -119,7 +122,14 @@ export const api = {
   createEmployee: (data) => post("/employees", data),
   actualizarEmpleado: (id, data) => put(`/employees/${id}`, data),
   registrarBaja: (id, data) => post(`/employees/${id}/baja`, data),
-  reactivarEmpleado: (id) => post(`/employees/${id}/reactivar`, {}),
+  // motivo: "ERROR" (la baja se cargó por error) o "REINGRESO" (con fechaReingreso)
+  reactivarEmpleado: (id, datos = { motivo: "ERROR" }) => post(`/employees/${id}/reactivar`, datos),
+  setEsquemaEmpleado: (id, esquema) => put(`/employees/${id}/esquema-puntos`, { esquema }),
+
+  // --- Programa de Puntos ---
+  getDefinicionesPuntos: () => request("/programa-puntos/definiciones"),
+  getEsquemasLugares: () => request("/programa-puntos/esquemas-lugares"),
+  setEsquemaLugar: (lugarTrabajo, esquema) => put("/programa-puntos/esquemas-lugares", { lugarTrabajo, esquema }),
   listBajas: () => request("/employees/bajas"),
   eliminarEmpleado: (id) => request(`/employees/${id}`, { method: "DELETE" }),
   importarEmpleados: (file) => {
@@ -146,8 +156,8 @@ export const api = {
   importarTallesUniforme: (file) => importarArchivo("/employees/importar-talles-uniforme", file),
   importarEntregasUniforme: (file) => importarArchivo("/employees/importar-entregas-uniforme", file),
   importarComentarios: (file) => importarArchivo("/employees/importar-comentarios", file),
-  importarEvaluaciones: (file) => importarArchivo("/employees/importar-evaluaciones", file),
-  importarEvaluacionesCompetencias: (file) => importarArchivo("/employees/importar-evaluaciones-competencias", file),
+  importarEvaluaciones: (file, extras) => importarArchivo("/employees/importar-evaluaciones", file, extras),
+  importarEvaluacionesCompetencias: (file, extras) => importarArchivo("/employees/importar-evaluaciones-competencias", file, extras),
   importarSanciones: (file) => importarArchivo("/employees/importar-sanciones", file),
   importarCursos: (file) => importarArchivo("/employees/importar-cursos", file),
   registrarDecisionPeriodoPrueba: (id, data) => post(`/employees/${id}/periodo-prueba`, data),
@@ -168,6 +178,9 @@ export const api = {
   crearSancion: (id, data) => post(`/employees/${id}/sanciones`, data),
   actualizarSancion: (employeeId, sancionId, data) => put(`/employees/${employeeId}/sanciones/${sancionId}`, data),
   eliminarSancion: (employeeId, sancionId) => request(`/employees/${employeeId}/sanciones/${sancionId}`, { method: "DELETE" }),
+  agregarFaltante: (employeeId, sancionId, data) => post(`/employees/${employeeId}/sanciones/${sancionId}/faltantes`, data),
+  quitarFaltante: (employeeId, sancionId, faltanteId) =>
+    request(`/employees/${employeeId}/sanciones/${sancionId}/faltantes/${faltanteId}`, { method: "DELETE" }),
 
   listCursos: (id) => request(`/employees/${id}/cursos`),
   crearCurso: (id, data) => post(`/employees/${id}/cursos`, data),

@@ -133,12 +133,28 @@ export default function LegajoEmpleado({ empleado, onDecisionRegistrada, usuario
     }
   }
 
-  async function handleReactivar() {
-    const confirmado = window.confirm(`¿Reactivar a ${empleado.nombre} ${empleado.apellido}? Vuelve a la nómina activa.`);
-    if (!confirmado) return;
-    setEnviandoBaja(true);
+  const [reactivar, setReactivar] = useState(null); // { motivo, fechaReingreso } mientras se completa
+  const [esquemaEditando, setEsquemaEditando] = useState(false);
+  const [errorEsquema, setErrorEsquema] = useState(null);
+
+  async function cambiarEsquema(valor) {
+    setErrorEsquema(null);
     try {
-      await api.reactivarEmpleado(empleado.id);
+      await api.setEsquemaEmpleado(empleado.id, valor || null);
+      setEsquemaEditando(false);
+      onDecisionRegistrada?.();
+    } catch (err) {
+      setErrorEsquema(err.message);
+    }
+  }
+
+  async function handleReactivar(e) {
+    e.preventDefault();
+    setEnviandoBaja(true);
+    setErrorBaja(null);
+    try {
+      await api.reactivarEmpleado(empleado.id, reactivar);
+      setReactivar(null);
       onDecisionRegistrada?.();
     } catch (err) {
       setErrorBaja(err.message);
@@ -207,9 +223,9 @@ export default function LegajoEmpleado({ empleado, onDecisionRegistrada, usuario
                   Dar de baja
                 </button>
               )}
-              {empleado.estado === "BAJA" && (
-                <button className="link-button" onClick={handleReactivar} disabled={enviandoBaja}>
-                  {enviandoBaja ? "Reactivando…" : "Reactivar"}
+              {empleado.estado === "BAJA" && !reactivar && (
+                <button className="link-button" onClick={() => setReactivar({ motivo: "REINGRESO", fechaReingreso: new Date().toISOString().slice(0, 10) })}>
+                  Reactivar
                 </button>
               )}
               <button className="link-button" style={{ color: "var(--color-red)" }} onClick={handleEliminar} disabled={eliminando}>
@@ -219,6 +235,63 @@ export default function LegajoEmpleado({ empleado, onDecisionRegistrada, usuario
           )}
         </div>
       </div>
+
+      {reactivar && (
+        <form onSubmit={handleReactivar} className="panel reactivar-form">
+          <h2>Reactivar a {empleado.nombre} {empleado.apellido}</h2>
+          <label className="reactivar-opcion">
+            <input type="radio" name="motivoReactivar" checked={reactivar.motivo === "REINGRESO"}
+                   onChange={() => setReactivar({ ...reactivar, motivo: "REINGRESO" })} />
+            <span><strong>Reingresa a la empresa.</strong> En el Programa de Puntos arranca de nuevo con base 100 y méritos 0.</span>
+          </label>
+          {reactivar.motivo === "REINGRESO" && (
+            <label className="reactivar-fecha">
+              Fecha de reingreso{" "}
+              <input type="date" required value={reactivar.fechaReingreso}
+                     onChange={(e) => setReactivar({ ...reactivar, fechaReingreso: e.target.value })} />
+            </label>
+          )}
+          <label className="reactivar-opcion">
+            <input type="radio" name="motivoReactivar" checked={reactivar.motivo === "ERROR"}
+                   onChange={() => setReactivar({ ...reactivar, motivo: "ERROR" })} />
+            <span><strong>La baja se cargó por error.</strong> Todo sigue como antes de la baja.</span>
+          </label>
+          <p className="muted" style={{ fontSize: "0.78rem" }}>La baja anterior queda guardada en el historial de cambios.</p>
+          {errorBaja && <p style={{ color: "var(--color-red)", fontSize: "0.85rem" }}>{errorBaja}</p>}
+          <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
+            <button type="submit" className="btn-primary" disabled={enviandoBaja} style={{ marginTop: 0 }}>
+              {enviandoBaja ? "Reactivando…" : "Reactivar"}
+            </button>
+            <button type="button" className="link-button" onClick={() => setReactivar(null)}>Cancelar</button>
+          </div>
+        </form>
+      )}
+
+      {empleado.esquemaPuntos && (
+        <div className="esquema-linea">
+          <span>
+            🎯 Programa de Puntos · esquema{" "}
+            <strong>{empleado.esquemaPuntos.nombre || "sin asignar"}</strong>
+            <span className="muted">
+              {" "}({{ PERSONA: "elegido para esta persona", LUGAR: "asignado a su lugar de trabajo", AUTOMATICO: "según su lugar de trabajo", SIN_ASIGNAR: "su lugar de trabajo no tiene esquema asignado" }[empleado.esquemaPuntos.origen]})
+            </span>
+            {empleado.fechaReingreso && <span className="muted"> · Reingresó el {formatFecha(empleado.fechaReingreso)}</span>}
+          </span>
+          {!esquemaEditando ? (
+            <button className="link-button" onClick={() => setEsquemaEditando(true)}>cambiar</button>
+          ) : (
+            <span style={{ display: "inline-flex", gap: 8, alignItems: "center" }}>
+              <select defaultValue={empleado.esquemaManual || ""} onChange={(e) => cambiarEsquema(e.target.value)} aria-label="Esquema">
+                <option value="">Según su lugar de trabajo</option>
+                <option value="SUCURSAL">Sucursal (trabaja en dos lugares)</option>
+                <option value="FABRICA_OFICINA_DEPOSITO">Fábrica, Oficina y Depósito (trabaja en dos lugares)</option>
+              </select>
+              <button className="link-button" onClick={() => setEsquemaEditando(false)}>cancelar</button>
+            </span>
+          )}
+          {errorEsquema && <span className="pend-error">{errorEsquema}</span>}
+        </div>
+      )}
 
       {empleado.estado === "BAJA" && (
         <div className="alert-banner" style={{ background: "var(--color-red-soft)", borderColor: "#E3BDB8", color: "#7A2E27" }}>

@@ -867,3 +867,68 @@ button, input, select {
 .alerta-previa-botones { display: flex; flex-wrap: wrap; gap: 4px 14px; }
 .alerta-previa-botones .link-button { font-size: 0.76rem; }
 .alerta-previa-nota { color: #24506E; font-size: 0.78rem; }
+
+/* ---------------------------------------------------------------------------
+   Programa de Puntos — Etapa 1A (datos en el legajo)
+   --------------------------------------------------------------------------- */
+.sancion-card {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  margin-bottom: 10px;
+  background: var(--color-surface);
+}
+.sancion-card.anulada { opacity: 0.72; }
+.sancion-card.anulada .sancion-motivo { text-decoration: line-through; }
+.sancion-cabecera { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+.sancion-pills { display: flex; flex-wrap: wrap; gap: 5px; }
+.sancion-pills .status-pill { font-size: 0.72rem; padding: 2px 9px; }
+.sancion-acciones { display: flex; gap: 10px; align-items: center; font-size: 0.8rem; }
+.sancion-estado select, .esquema-linea select, .esquemas-tabla select {
+  font-size: 0.78rem; padding: 3px 6px; border: 1px solid var(--color-border); border-radius: 6px;
+  background: var(--color-surface); color: var(--color-ink);
+}
+.sancion-motivo { margin-top: 8px; font-size: 0.9rem; }
+.sancion-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 0.76rem; color: var(--color-ink-soft); margin-top: 6px; }
+.sancion-nota { font-size: 0.76rem; color: #24506E; background: var(--color-blue-soft); border-radius: 6px; padding: 5px 9px; margin-top: 6px; }
+.sancion-form { margin-top: 14px; border-top: 1px solid var(--color-border); padding-top: 14px; }
+.sancion-form h3 { margin: 0 0 10px; font-size: 1rem; }
+.sancion-form .form-grid input, .sancion-form .form-grid select, .sancion-form .form-grid textarea { width: 100%; box-sizing: border-box; }
+.check-faltante { display: flex; align-items: center; gap: 8px; font-size: 0.88rem; margin-bottom: 12px; cursor: pointer; }
+
+.faltantes-bloque { margin-top: 10px; border: 1px dashed var(--color-border); border-radius: var(--radius-sm); padding: 10px 12px; }
+.faltantes-tabla { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+.faltantes-tabla td { padding: 4px 6px 4px 0; border-bottom: 1px solid var(--color-border); }
+.faltantes-tabla td.monto { text-align: right; font-family: var(--font-mono); white-space: nowrap; }
+.faltantes-tabla tr.total td { font-weight: 700; border-bottom: none; }
+.faltantes-estado { margin-top: 8px; font-size: 0.8rem; padding: 6px 9px; border-radius: 6px; }
+.faltantes-estado.ok { background: var(--color-teal-soft, #E2F0EC); color: #1F5A4C; }
+.faltantes-estado.resta { background: var(--color-red-soft); color: #7A2E27; }
+.faltantes-aviso { margin-top: 6px; font-size: 0.8rem; color: #7A5000; background: var(--color-amber-soft); padding: 6px 9px; border-radius: 6px; }
+.faltante-agregar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
+.faltante-agregar input {
+  padding: 5px 8px; border: 1px solid var(--color-border); border-radius: 6px; font-size: 0.82rem; font-family: inherit;
+}
+.faltante-agregar input[type="text"]:not([inputmode]) { flex: 1; min-width: 140px; }
+.faltante-agregar input[inputmode] { width: 110px; }
+.faltante-mes input { padding: 4px 8px; border: 1px solid var(--color-border); border-radius: 6px; font-family: inherit; }
+.faltantes-opciones { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 8px; }
+.faltantes-opciones .link-button { font-size: 0.76rem; }
+
+.esquema-linea {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px;
+  font-size: 0.82rem; margin: -6px 0 14px; color: var(--color-ink);
+}
+.reactivar-form { margin-bottom: 20px; }
+.reactivar-opcion { display: flex; gap: 10px; align-items: flex-start; font-size: 0.88rem; margin: 8px 0; cursor: pointer; }
+.reactivar-fecha { display: block; margin: 0 0 8px 26px; font-size: 0.85rem; }
+.reactivar-fecha input { padding: 4px 8px; border: 1px solid var(--color-border); border-radius: 6px; font-family: inherit; }
+
+.import-tipo-periodo { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
+.import-tipo-periodo label { display: flex; flex-direction: column; gap: 4px; font-size: 0.82rem; }
+.import-tipo-periodo select { padding: 6px 8px; border: 1px solid var(--color-border); border-radius: 6px; font-size: 0.85rem; }
+
+.esquemas-tabla { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+.esquemas-tabla th { text-align: left; font-size: 0.76rem; color: var(--color-ink-soft); font-weight: 600; padding: 6px 8px 6px 0; border-bottom: 1px solid var(--color-border); }
+.esquemas-tabla td { padding: 8px 8px 8px 0; border-bottom: 1px solid var(--color-border); }
+.esquemas-tabla tr.sin-esquema td { background: var(--color-amber-soft); }

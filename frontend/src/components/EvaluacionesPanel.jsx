@@ -2,8 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import { Radar, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Tooltip, Legend, ResponsiveContainer } from "recharts";
 import { api } from "../api.js";
 import { formatFecha, toInputDate } from "../dateUtils.js";
+import { usePuntosDefiniciones } from "../programaPuntos.js";
 
-const FORM_VACIO = { fecha: new Date().toISOString().slice(0, 10), evaluador: "", puntajeTotal: "", resultado: "", observaciones: "" };
+const FORM_VACIO = { fecha: new Date().toISOString().slice(0, 10), evaluador: "", puntajeTotal: "", resultado: "", observaciones: "", tipo: "", periodo: "" };
 
 export default function EvaluacionesPanel({ employeeId, puesto }) {
   const [evaluaciones, setEvaluaciones] = useState([]);
@@ -14,6 +15,7 @@ export default function EvaluacionesPanel({ employeeId, puesto }) {
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState(null);
   const [form, setForm] = useState(FORM_VACIO);
+  const defs = usePuntosDefiniciones();
   const [nivelesCompetencias, setNivelesCompetencias] = useState({}); // { competenciaId: nivelAlcanzado }
 
   function cargar() {
@@ -42,6 +44,8 @@ export default function EvaluacionesPanel({ employeeId, puesto }) {
       puntajeTotal: ev.puntajeTotal ?? "",
       resultado: ev.resultado || "",
       observaciones: ev.observaciones || "",
+      tipo: ev.tipo || "",
+      periodo: ev.periodo || "",
     });
     const niveles = {};
     (ev.competenciasEvaluadas || []).forEach((c) => { niveles[c.competenciaId] = c.nivelAlcanzado; });
@@ -59,7 +63,12 @@ export default function EvaluacionesPanel({ employeeId, puesto }) {
         .filter(([, nivel]) => nivel)
         .map(([competenciaId, nivelAlcanzado]) => ({ competenciaId: Number(competenciaId), nivelAlcanzado: Number(nivelAlcanzado) }));
 
-      const payload = { ...form, puntajeTotal: form.puntajeTotal ? Number(form.puntajeTotal) : null, competenciasEvaluadas };
+      const payload = {
+        ...form,
+        puntajeTotal: form.puntajeTotal ? Number(form.puntajeTotal) : null,
+        competenciasEvaluadas,
+        periodo: form.periodo || undefined, // vacío: se deduce de la fecha
+      };
       if (editandoId) {
         await api.actualizarEvaluacion(employeeId, editandoId, payload);
       } else {
@@ -139,6 +148,12 @@ export default function EvaluacionesPanel({ employeeId, puesto }) {
         <div className="history-row" key={ev.id} style={{ alignItems: "flex-start" }}>
           <div>
             <strong>{ev.puntajeTotal ?? "—"}</strong>{ev.resultado ? ` · ${ev.resultado}` : ""}
+            <div style={{ marginTop: 4, display: "flex", flexWrap: "wrap", gap: 5 }}>
+              {ev.tipo
+                ? <span className="status-pill blue" style={{ fontSize: "0.72rem", padding: "2px 8px" }}>{ev.tipoNombre}</span>
+                : <span className="status-pill neutral" style={{ fontSize: "0.72rem", padding: "2px 8px" }}>Sin tipo (no suma en el Programa de Puntos)</span>}
+              {ev.periodoNombre && <span className="status-pill neutral" style={{ fontSize: "0.72rem", padding: "2px 8px" }}>Período {ev.periodoNombre}</span>}
+            </div>
             {ev.observaciones && <div className="muted" style={{ marginTop: 4, fontSize: "0.82rem" }}>{ev.observaciones}</div>}
             {ev.competenciasEvaluadas?.length > 0 && (
               <div style={{ marginTop: 6, display: "flex", flexWrap: "wrap", gap: 5 }}>
@@ -152,6 +167,7 @@ export default function EvaluacionesPanel({ employeeId, puesto }) {
           </div>
           <span className="muted" style={{ whiteSpace: "nowrap", display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4 }}>
             <span>{formatFecha(ev.fecha)} · {ev.evaluador}</span>
+            {ev.cargadoPor && <span style={{ fontSize: "0.76rem" }}>Cargó: {ev.cargadoPor}</span>}
             <span style={{ display: "flex", gap: 8 }}>
               <button className="link-button" onClick={() => abrirEdicion(ev)}>editar</button>
               <button className="link-button" style={{ color: "var(--color-red)" }} onClick={() => handleEliminar(ev.id)}>eliminar</button>
@@ -169,6 +185,22 @@ export default function EvaluacionesPanel({ employeeId, puesto }) {
       {formVisible && (
         <form onSubmit={handleSubmit} style={{ marginTop: 14 }}>
           <div className="form-grid">
+            <label>
+              Tipo de evaluación
+              <select value={form.tipo} onChange={(e) => setForm({ ...form, tipo: e.target.value })} required>
+                <option value="">Elegí…</option>
+                <option value="SEMESTRAL_1">1ra evaluación semestral (personal efectivo)</option>
+                <option value="SEMESTRAL_2">2da evaluación semestral (personal efectivo)</option>
+                <option value="PERIODO_PRUEBA">Evaluación de período de prueba</option>
+              </select>
+            </label>
+            <label>
+              Período
+              <select value={form.periodo} onChange={(e) => setForm({ ...form, periodo: e.target.value })}>
+                <option value="">Según la fecha de la evaluación</option>
+                {(defs?.periodos || []).map((p) => <option key={p.codigo} value={p.codigo}>{p.nombre}</option>)}
+              </select>
+            </label>
             <label>
               Fecha
               <input type="date" value={form.fecha} onChange={(e) => setForm({ ...form, fecha: e.target.value })} required />

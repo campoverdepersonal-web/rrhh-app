@@ -2,6 +2,7 @@ import { Router } from "express";
 import multer from "multer";
 import * as XLSX from "xlsx";
 import { pool } from "../db/pool.js";
+import { leerTipoEvaluacion, leerPeriodo, periodoDeFecha } from "../services/programaPuntos.js";
 import { parsearFecha, detectarFormatoFechas } from "../services/importarExcel.js";
 
 export const importarEvaluacionesCompetenciasRouter = Router();
@@ -56,6 +57,11 @@ importarEvaluacionesCompetenciasRouter.post("/importar-evaluaciones-competencias
   const client = await pool.connect();
   try {
     if (!req.file) return res.status(400).json({ error: "No se recibió ningún archivo" });
+    // Tipo y período (Programa de Puntos): se eligen en la pantalla para todo el archivo.
+    const tipoEval = leerTipoEvaluacion(req.body?.tipo);
+    if (!tipoEval) return res.status(400).json({ error: "Elegí el tipo de evaluación (1ra semestral, 2da semestral o período de prueba)" });
+    const periodoElegido = req.body?.periodo ? leerPeriodo(req.body.periodo) : null;
+    if (req.body?.periodo && !periodoElegido) return res.status(400).json({ error: "Período inválido" });
 
     let filas;
     try {
@@ -194,16 +200,17 @@ importarEvaluacionesCompetenciasRouter.post("/importar-evaluaciones-competencias
       if (existente.rows.length > 0) {
         evaluacionId = existente.rows[0].id;
         await client.query(
-          `UPDATE evaluaciones_desempeno SET puntaje_total = COALESCE($1, puntaje_total) WHERE id = $2`,
-          [puntajePromedio, evaluacionId]
+          `UPDATE evaluaciones_desempeno SET puntaje_total = COALESCE($1, puntaje_total), tipo = $3, periodo = $4 WHERE id = $2`,
+          [puntajePromedio, evaluacionId, tipoEval, periodoElegido || periodoDeFecha(grupo.fecha)]
         );
         await client.query(`DELETE FROM evaluacion_competencias WHERE evaluacion_id = $1`, [evaluacionId]);
         evaluacionesActualizadas++;
       } else {
         const nueva = await client.query(
-          `INSERT INTO evaluaciones_desempeno (employee_id, fecha, evaluador, puntaje_total)
-           VALUES ($1, $2, $3, $4) RETURNING id`,
-          [grupo.employeeId, grupo.fecha, grupo.evaluador, puntajePromedio]
+          `INSERT INTO evaluaciones_desempeno (employee_id, fecha, evaluador, puntaje_total, tipo, periodo, cargado_por)
+           VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+          [grupo.employeeId, grupo.fecha, grupo.evaluador, puntajePromedio, tipoEval,
+           periodoElegido || periodoDeFecha(grupo.fecha), req.usuario?.nombre || null]
         );
         evaluacionId = nueva.rows[0].id;
         evaluacionesCreadas++;
