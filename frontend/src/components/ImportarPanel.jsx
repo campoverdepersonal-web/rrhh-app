@@ -3,6 +3,7 @@ import * as XLSX from "xlsx";
 import { api } from "../api.js";
 import { usePuntosDefiniciones } from "../programaPuntos.js";
 import HistorialTable from "./HistorialTable.jsx";
+import ImportarConVistaPrevia from "./ImportarConVistaPrevia.jsx";
 
 function descargarPlantilla(nombreArchivo, hojaNombre, datos, anchos) {
   const hoja = XLSX.utils.json_to_sheet(datos);
@@ -139,6 +140,44 @@ const TIPOS = [
     importar: api.importarCursos,
   },
   {
+    id: "presentismo",
+    vistaPrevia: true,
+    soloRRHH: true,
+    label: "Presentismo",
+    titulo: "Importar presentismo mensual (Programa de Puntos)",
+    descripcion: "Una fila por persona y por mes, según el Acuerdo de Asistencia Plena. \"Sí\" suma 5 puntos cuando el mes termina; \"No\" suma 0 y no resta. Primero se revisa el archivo y recién después se confirma. Si subís de nuevo un mes que ya estaba, se corrige (no suma dos veces).",
+    columnas: [
+      "Legajo — debe existir en el sistema",
+      "Mes — ej.: 01/2027 o enero 2027 (desde enero 2027)",
+      "Asistencia plena — Sí o No",
+      "Motivo — opcional, solo para los \"No\". Puede tener datos de salud: se guarda únicamente en los \"No\" y lo ve solo RRHH",
+    ],
+    plantilla: () => descargarPlantilla("plantilla-presentismo.xlsx", "Presentismo", [
+      { "Legajo": "L-0001", "Mes": "01/2027", "Asistencia plena": "Sí", "Motivo": "" },
+      { "Legajo": "L-0002", "Mes": "01/2027", "Asistencia plena": "No", "Motivo": "" },
+    ], [10, 12, 18, 40]),
+    importar: api.importarPresentismo,
+  },
+  {
+    id: "puntos-extra",
+    vistaPrevia: true,
+    soloRRHH: true,
+    label: "Puntos extra",
+    titulo: "Importar puntos extra (Programa de Puntos)",
+    descripcion: "Una fila por cada mérito. El mismo hecho (persona, fecha, concepto y detalle) se carga una sola vez, aunque subas el archivo de nuevo. Aniversario, bienvenida, racha, presentismo, evaluaciones, comentarios y cursos los calcula la app: no van en este Excel.",
+    columnas: [
+      "Legajo — debe existir en el sistema",
+      "Fecha — DD/MM/AAAA (desde 01/01/2027)",
+      "Concepto — uno de: Cubrir franco o turno a pedido (5), Capacitar nuevo ingreso (5), Disponibilidad en fecha crítica (5), Felicitación escrita de cliente (5), Auditoría sin observaciones (5), Propuesta de mejora implementada (10), Dar capacitación interna (10), Referido que supera la prueba (10), Polivalencia certificada (10), Encuesta respondida (2)",
+      "Detalle — recomendado (qué pasó). Dos méritos iguales el mismo día se distinguen por el detalle",
+    ],
+    plantilla: () => descargarPlantilla("plantilla-puntos-extra.xlsx", "Puntos extra", [
+      { "Legajo": "L-0001", "Fecha": "15/02/2027", "Concepto": "Cubrir franco o turno a pedido", "Detalle": "Cubrió el turno tarde del 15/02" },
+      { "Legajo": "L-0002", "Fecha": "20/03/2027", "Concepto": "Encuesta respondida", "Detalle": "Encuesta de clima 2027" },
+    ], [10, 12, 34, 40]),
+    importar: api.importarPuntosExtra,
+  },
+  {
     id: "talles-uniforme",
     reimportSeguro: true, // se puede volver a subir el archivo completo: actualiza, no duplica
     label: "Talles de uniforme",
@@ -185,7 +224,10 @@ export default function ImportarPanel({ onImportado }) {
   const [periodoEval, setPeriodoEval] = useState("");
   const defs = usePuntosDefiniciones();
 
-  const tipo = TIPOS.find((t) => t.id === tipoId);
+  // Presentismo y puntos extra: solo RRHH / Administrador (el servidor también lo controla).
+  const rol = (() => { try { return JSON.parse(localStorage.getItem("rrhh_usuario"))?.rol; } catch { return null; } })();
+  const tiposVisibles = TIPOS.filter((t) => !t.soloRRHH || ["ADMIN", "RRHH"].includes(rol));
+  const tipo = tiposVisibles.find((t) => t.id === tipoId) || tiposVisibles[0];
 
   function cambiarTipo(id) {
     setTipoId(id);
@@ -227,7 +269,7 @@ export default function ImportarPanel({ onImportado }) {
       </div>
 
       <div className="nav-tabs" style={{ marginBottom: 20 }}>
-        {TIPOS.map((t) => (
+        {tiposVisibles.map((t) => (
           <button key={t.id} className="nav-tab" aria-current={tipoId === t.id} onClick={() => cambiarTipo(t.id)}>
             {t.label}
           </button>
@@ -252,6 +294,9 @@ export default function ImportarPanel({ onImportado }) {
 
         <div className="panel">
           <h2>2. Subí tu archivo completo</h2>
+          {tipo.vistaPrevia ? (
+            <ImportarConVistaPrevia key={tipoId} tipo={tipo} onImportado={onImportado} />
+          ) : (<>
           <input
             key={tipoId}
             type="file"
@@ -451,6 +496,7 @@ export default function ImportarPanel({ onImportado }) {
               )}
             </div>
           )}
+          </>)}
         </div>
       </div>
 

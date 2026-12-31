@@ -943,3 +943,23 @@ button, input, select {
 }
 .segmentos button + button { border-left: 1px solid var(--color-border); }
 .segmentos button[aria-pressed="true"] { background: var(--color-primary); color: white; font-weight: 600; }
+
+/* ---- Programa de Puntos · Etapa 2: vista previa de importación y pestaña del legajo ---- */
+.vp-tabla-wrap { max-height: 420px; overflow: auto; border: 1px solid var(--color-border); border-radius: var(--radius-sm); margin-bottom: 12px; }
+.vp-tabla { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+.vp-tabla th { position: sticky; top: 0; background: var(--color-surface, #fff); text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--color-border); font-weight: 600; }
+.vp-tabla td { padding: 6px 8px; border-bottom: 1px solid var(--color-border); vertical-align: top; }
+.vp-pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 0.72rem; font-weight: 600; }
+.vp-nuevo { background: #e3f4ef; color: #11755d; }
+.vp-actualiza { background: #e6eefb; color: #2d5bb8; }
+.vp-igual { background: #eef0f2; color: #5b6570; }
+.vp-error { background: #fde8e8; color: #b42318; }
+.vp-aviso { font-size: 0.74rem; color: #93600b; margin-top: 2px; }
+.import-ok { background: #e3f4ef; border-radius: var(--radius-sm); padding: 10px 12px; font-size: 0.85rem; }
+.pe-anulado { opacity: 0.6; }
+.pe-anulado strong { text-decoration: line-through; }
+.pe-anular-form { display: inline-flex; gap: 6px; align-items: center; }
+.pe-anular-form input { width: 200px; font-size: 0.8rem; }
+.programa-puntos .grid-2 { margin-top: 16px; }
+.programa-puntos > .panel + .panel { margin-top: 16px; }
+.programa-puntos > .grid-2 + .panel { margin-top: 16px; }

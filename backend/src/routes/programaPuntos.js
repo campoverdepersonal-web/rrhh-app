@@ -4,6 +4,7 @@ import { requireRole } from "../middleware/auth.js";
 import {
   ESQUEMAS, ESTADOS_SANCION, TIPOS_SUSPENSION, TIPOS_EVALUACION, TOLERANCIA_FALTANTES, AVISO_FALTANTES_CANTIDAD,
   INICIO_PROGRAMA, INICIO_OFICIAL, esquemaSugerido, periodosDisponibles, claveLugar, mapaEsquemasManuales,
+  CONCEPTOS_EXTRA, calcularRachas, primerMesCompleto, sumarMeses, hoyArgentina,
 } from "../services/programaPuntos.js";
 
 export const programaPuntosRouter = Router();
@@ -139,6 +140,85 @@ programaPuntosRouter.post("/unificar-lugar", requireRole("ADMIN", "RRHH"), async
     res.status(500).json({ error: "Error al unificar el lugar de trabajo" });
   } finally {
     client.release();
+  }
+});
+
+// ---------------------------------------------------------------------------
+// GET /api/programa-puntos/empleado/:id — presentismo, puntos extra y rachas
+// de una persona (pestaña "Programa de Puntos" del legajo). El motivo del
+// presentismo solo lo ve RRHH / Administrador. El líder no ve puntajes.
+// ---------------------------------------------------------------------------
+programaPuntosRouter.get("/empleado/:id", requireRole("ADMIN", "RRHH"), async (req, res) => {
+  const id = req.params.id;
+  if (!/^\d+$/.test(id)) return res.status(404).json({ error: "Empleado no encontrado" });
+  try {
+    const esRRHH = ["ADMIN", "RRHH"].includes(req.usuario?.rol);
+    const [emp, pres, extras, cursos] = await Promise.all([
+      pool.query(`SELECT id, fecha_ingreso, fecha_reingreso, fecha_baja FROM employees WHERE id = $1`, [id]),
+      pool.query(`SELECT to_char(mes, 'YYYY-MM-DD') AS mes, asistencia_plena, motivo, cargado_por, actualizado_at
+                  FROM presentismo_mensual WHERE employee_id = $1 ORDER BY mes`, [id]),
+      pool.query(`SELECT *, to_char(fecha, 'YYYY-MM-DD') AS fecha_iso FROM puntos_extra WHERE employee_id = $1 ORDER BY fecha DESC, id DESC`, [id]),
+      pool.query(`SELECT estado, to_char(fecha, 'YYYY-MM-DD') AS fecha FROM cursos_capacitaciones WHERE employee_id = $1`, [id]),
+    ]);
+    if (!emp.rows.length) return res.status(404).json({ error: "Empleado no encontrado" });
+    const e = emp.rows[0];
+    const iso = (d) => (d instanceof Date ? d.toISOString().slice(0, 10) : d ? String(d).slice(0, 10) : null);
+    const ingreso = iso(e.fecha_reingreso) || iso(e.fecha_ingreso);
+    const hoy = hoyArgentina();
+    const ultimoMesCerrado = sumarMeses(`${hoy.slice(0, 7)}-01`, -1);
+    const desde = primerMesCompleto(ingreso);
+    // Desde el reingreso arranca de cero: no cuenta el presentismo anterior.
+    const presValido = pres.rows.filter((p) => !e.fecha_reingreso || p.mes >= `${iso(e.fecha_reingreso).slice(0, 7)}-01`);
+    const racha = calcularRachas(new Map(presValido.map((p) => [p.mes, p.asistencia_plena])), cursos.rows,
+      { desde, hastaMes: ultimoMesCerrado, baja: iso(e.fecha_baja) });
+    res.json({
+      primerMesQueSuma: desde,
+      ultimoMesCerrado,
+      presentismo: pres.rows.map((p) => ({
+        mes: p.mes,
+        asistenciaPlena: p.asistencia_plena,
+        suma: p.asistencia_plena && p.mes >= desde && p.mes <= ultimoMesCerrado &&
+          (!e.fecha_baja || iso(e.fecha_baja) >= sumarMeses(p.mes, 1)),
+        motivo: esRRHH ? p.motivo : undefined,
+        tieneMotivo: Boolean(p.motivo),
+        cargadoPor: p.cargado_por,
+      })),
+      puntosExtra: extras.rows.map((x) => ({
+        id: x.id,
+        fecha: x.fecha_iso,
+        concepto: x.concepto,
+        conceptoNombre: CONCEPTOS_EXTRA[x.concepto]?.nombre || x.concepto,
+        puntos: CONCEPTOS_EXTRA[x.concepto]?.puntos ?? 0,
+        detalle: x.detalle,
+        anulado: x.anulado,
+        anuladoMotivo: x.anulado_motivo,
+        anuladoPor: x.anulado_por,
+        cargadoPor: x.cargado_por,
+      })),
+      rachas: racha,
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Error al cargar los datos del programa" });
+  }
+});
+
+// PUT /api/programa-puntos/puntos-extra/:id — { anulado: true, motivo } para
+// anular un mérito repetido o cargado por error; { anulado: false } lo restituye.
+programaPuntosRouter.put("/puntos-extra/:id", requireRole("ADMIN", "RRHH"), async (req, res) => {
+  const anulado = Boolean(req.body?.anulado);
+  const motivo = String(req.body?.motivo ?? "").trim();
+  if (anulado && !motivo) return res.status(400).json({ error: "Para anular un punto extra tenés que escribir el motivo" });
+  try {
+    const { rows } = await pool.query(
+      `UPDATE puntos_extra SET anulado = $1, anulado_motivo = $2, anulado_por = $3, anulado_at = CASE WHEN $1 THEN now() END
+       WHERE id = $4 RETURNING id`,
+      [anulado, anulado ? motivo : null, anulado ? req.usuario?.nombre || null : null, req.params.id]);
+    if (!rows.length) return res.status(404).json({ error: "Punto extra no encontrado" });
+    res.json({ ok: true });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Error al guardar" });
   }
 });
 

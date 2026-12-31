@@ -10,12 +10,14 @@ export const cargarPestanias = {
   sanciones: () => import("./SancionesPanel.jsx"),
   cursos: () => import("./CursosPanel.jsx"),
   uniformes: () => import("./UniformesPanel.jsx"),
+  puntos: () => import("./ProgramaPuntosPanel.jsx"),
 };
 const ComentariosPanel = lazyConRecarga(cargarPestanias.comentarios);
 const EvaluacionesPanel = lazyConRecarga(cargarPestanias.evaluaciones);
 const SancionesPanel = lazyConRecarga(cargarPestanias.sanciones);
 const CursosPanel = lazyConRecarga(cargarPestanias.cursos);
 const UniformesPanel = lazyConRecarga(cargarPestanias.uniformes);
+const ProgramaPuntosPanel = lazyConRecarga(cargarPestanias.puntos);
 import { api } from "../api.js";
 import { formatFecha } from "../dateUtils.js";
 
@@ -26,6 +28,7 @@ const TABS = [
   { id: "sanciones", label: "Sanciones" },
   { id: "cursos", label: "Cursos y capacitaciones" },
   { id: "uniformes", label: "Uniformes" },
+  { id: "puntos", label: "Programa de Puntos", soloRRHH: true },
 ];
 
 const RESULTADOS = [
@@ -301,7 +304,7 @@ export default function LegajoEmpleado({ empleado, onDecisionRegistrada, usuario
       )}
 
       <div className="tab-bar">
-        {TABS.map((t) => (
+        {TABS.filter((t) => !t.soloRRHH || ["ADMIN", "RRHH"].includes(usuario?.rol)).map((t) => (
           <button
             key={t.id}
             className="tab-button"
@@ -319,6 +322,7 @@ export default function LegajoEmpleado({ empleado, onDecisionRegistrada, usuario
       {tab === "sanciones" && <SancionesPanel employeeId={empleado.id} />}
       {tab === "cursos" && <CursosPanel employeeId={empleado.id} />}
       {tab === "uniformes" && <UniformesPanel employeeId={empleado.id} />}
+      {tab === "puntos" && ["ADMIN", "RRHH"].includes(usuario?.rol) && <ProgramaPuntosPanel employeeId={empleado.id} />}
       </Suspense>
 
       {tab === "resumen" && (

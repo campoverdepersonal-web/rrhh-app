@@ -344,3 +344,41 @@ CREATE TABLE IF NOT EXISTS lugares_esquema (
   actualizado_por  VARCHAR(160),
   actualizado_at   TIMESTAMP NOT NULL DEFAULT now()
 );
+
+-- ===========================================================================
+-- PROGRAMA DE PUNTOS — Etapa 2: presentismo y puntos extra (llegan por Excel)
+-- ===========================================================================
+
+-- Presentismo mensual (Acuerdo de Asistencia Plena). Una fila por persona y
+-- por mes: si se importa de nuevo, se actualiza (nunca suma dos veces).
+-- El motivo puede tener datos de salud: se guarda solo cuando es "No" y lo
+-- ve únicamente RRHH.
+CREATE TABLE IF NOT EXISTS presentismo_mensual (
+  id                SERIAL PRIMARY KEY,
+  employee_id       INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+  mes               DATE NOT NULL,                     -- primer día del mes
+  asistencia_plena  BOOLEAN NOT NULL,
+  motivo            TEXT,
+  cargado_por       VARCHAR(160),
+  actualizado_at    TIMESTAMP NOT NULL DEFAULT now(),
+  UNIQUE (employee_id, mes)
+);
+
+-- Puntos extra. El mismo hecho (persona + fecha + concepto + detalle) se
+-- guarda una sola vez. RRHH puede anular uno repetido, con el motivo.
+CREATE TABLE IF NOT EXISTS puntos_extra (
+  id              SERIAL PRIMARY KEY,
+  employee_id     INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+  fecha           DATE NOT NULL,
+  concepto        VARCHAR(40) NOT NULL,
+  detalle         TEXT,
+  anulado         BOOLEAN NOT NULL DEFAULT false,
+  anulado_motivo  TEXT,
+  anulado_por     VARCHAR(160),
+  anulado_at      TIMESTAMP,
+  cargado_por     VARCHAR(160),
+  created_at      TIMESTAMP NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_puntos_extra_hecho
+  ON puntos_extra (employee_id, fecha, concepto, md5(lower(coalesce(btrim(detalle), ''))));
+CREATE INDEX IF NOT EXISTS idx_puntos_extra_employee ON puntos_extra(employee_id);
