@@ -4,8 +4,9 @@ import { api } from "../api.js";
 const ROLES = [
   { value: "ADMIN", label: "Administrador" },
   { value: "RRHH", label: "RRHH" },
-  { value: "LIDER", label: "Líder" },
 ];
+// Los líderes no tienen acceso a la app: si queda alguna cuenta vieja, figura así.
+const ETIQUETA_ROL = { ADMIN: "Administrador", RRHH: "RRHH", LIDER: "Líder (sin acceso)" };
 
 export default function UsuariosPanel() {
   const [usuarios, setUsuarios] = useState([]);
@@ -99,7 +100,7 @@ export default function UsuariosPanel() {
                   </button>
                 </>
               )}
-              <span className="muted"> · {u.email} · {ROLES.find((r) => r.value === u.rol)?.label}</span>
+              <span className="muted"> · {u.email} · {ETIQUETA_ROL[u.rol] || u.rol}</span>
             </span>
             <button
               className={`status-pill ${u.activo ? "teal" : "red"}`}

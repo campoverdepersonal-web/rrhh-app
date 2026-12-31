@@ -134,6 +134,9 @@ export const api = {
   // Etapa 2: presentismo y puntos extra (confirmar=false → solo vista previa)
   importarPresentismo: (file, confirmar) => importarArchivo("/programa-puntos/importar-presentismo", file, { confirmar: confirmar ? "1" : "" }),
   importarPuntosExtra: (file, confirmar) => importarArchivo("/programa-puntos/importar-puntos-extra", file, { confirmar: confirmar ? "1" : "" }),
+  getMiPuntajeAjustes: () => request("/programa-puntos/mi-puntaje-ajustes"),
+  setMiPuntajeHabilitado: (habilitado) => put("/programa-puntos/mi-puntaje-ajustes", { habilitado }),
+  getVistaEmpleado: (id) => request(`/programa-puntos/empleado/${id}/vista-empleado`),
   getPuntajes: () => request("/programa-puntos/puntajes"),
   getReconocimientos: () => request("/programa-puntos/reconocimientos"),
   getConfigPuntos: (fecha) => request(`/programa-puntos/config${fecha ? `?fecha=${fecha}` : ""}`),

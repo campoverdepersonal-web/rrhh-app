@@ -26,6 +26,10 @@ authRouter.post("/login", async (req, res) => {
     if (!passwordOk) {
       return res.status(401).json({ error: "Email o contraseña incorrectos" });
     }
+    // Los líderes no tienen acceso a la app.
+    if (usuario.rol === "LIDER") {
+      return res.status(403).json({ error: "Los líderes no tienen acceso a la app" });
+    }
 
     const token = firmarToken(usuario);
     res.json({ token, usuario: serializeUsuario(usuario) });
@@ -60,6 +64,9 @@ authRouter.post("/usuarios", requireAuth, requireRole("ADMIN"), async (req, res)
     if (!nombre || !email || !password) {
       return res.status(400).json({ error: "nombre, email y password son obligatorios" });
     }
+    if (rol === "LIDER") {
+      return res.status(400).json({ error: "Los líderes no tienen acceso a la app: creá la cuenta como RRHH o Administrador" });
+    }
     if (password.length < 8) {
       return res.status(400).json({ error: "La contraseña debe tener al menos 8 caracteres" });
     }
@@ -86,6 +93,9 @@ authRouter.put("/usuarios/:id", requireAuth, requireRole("ADMIN"), async (req, r
   try {
     const { id } = req.params;
     const { rol, activo, nombre } = req.body;
+    if (rol === "LIDER") {
+      return res.status(400).json({ error: "Los líderes no tienen acceso a la app" });
+    }
 
     const { rows } = await pool.query(
       `UPDATE usuarios SET

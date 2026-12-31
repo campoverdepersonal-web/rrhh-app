@@ -9,6 +9,8 @@ import {
 import { cargarVersiones, configEn, validarValores, diferencias, ETIQUETAS, aplanar, CONFIG_INICIAL } from "../services/configPuntos.js";
 import { puntajesDe, NIVELES } from "../services/puntaje.js";
 import { esquemaDeEmpleado as esquemaEmp } from "../services/programaPuntos.js";
+import { dniDeCuil, claveDeIngreso, miPuntajeHabilitado } from "../services/accesoMiPuntaje.js";
+import { vistaEmpleado } from "../services/miPuntaje.js";
 
 export const programaPuntosRouter = Router();
 
@@ -158,7 +160,8 @@ programaPuntosRouter.get("/empleado/:id", requireRole("ADMIN", "RRHH"), async (r
   try {
     const esRRHH = ["ADMIN", "RRHH"].includes(req.usuario?.rol);
     const [emp, pres, extras, cursos] = await Promise.all([
-      pool.query(`SELECT id, fecha_ingreso, fecha_reingreso, fecha_baja FROM employees WHERE id = $1`, [id]),
+      pool.query(`SELECT e.id, e.cuil, e.fecha_ingreso, e.fecha_reingreso, e.fecha_baja, i.ultimo_ingreso, i.cantidad AS ingresos
+                  FROM employees e LEFT JOIN mi_puntaje_ingresos i ON i.employee_id = e.id WHERE e.id = $1`, [id]),
       pool.query(`SELECT to_char(mes, 'YYYY-MM-DD') AS mes, asistencia_plena, motivo, cargado_por, actualizado_at
                   FROM presentismo_mensual WHERE employee_id = $1 ORDER BY mes`, [id]),
       pool.query(`SELECT *, to_char(fecha, 'YYYY-MM-DD') AS fecha_iso FROM puntos_extra WHERE employee_id = $1 ORDER BY fecha DESC, id DESC`, [id]),
@@ -201,6 +204,7 @@ programaPuntosRouter.get("/empleado/:id", requireRole("ADMIN", "RRHH"), async (r
         cargadoPor: x.cargado_por,
       })),
       rachas: racha,
+      miPuntaje: { dni: dniDeCuil(e.cuil), clave: claveDeIngreso(e.fecha_ingreso), ultimoIngreso: e.ultimo_ingreso, ingresos: e.ingresos || 0, habilitado: await miPuntajeHabilitado() },
       puntaje: await (async () => {
         const r = (await puntajesDe([Number(id)], hoy)).get(Number(id));
         if (!r) return null;
@@ -336,6 +340,50 @@ programaPuntosRouter.get("/reconocimientos", requireRole("ADMIN", "RRHH"), async
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: "Error al cargar los reconocimientos" });
+  }
+});
+
+// ===========================================================================
+// Etapa 3 — "Mi puntaje" (link aparte para el personal)
+// ===========================================================================
+
+// Estado general: habilitado o no, y cuántas personas ya ingresaron.
+programaPuntosRouter.get("/mi-puntaje-ajustes", requireRole("ADMIN", "RRHH"), async (req, res) => {
+  try {
+    const { rows } = await pool.query(`SELECT valor, actualizado_por, actualizado_at FROM programa_ajustes WHERE clave = 'mi_puntaje'`);
+    const { rows: c } = await pool.query(`SELECT count(*)::int AS ingresaron FROM mi_puntaje_ingresos`);
+    res.json({ habilitado: Boolean(rows[0]?.valor?.habilitado), actualizadoPor: rows[0]?.actualizado_por || null, actualizadoEl: rows[0]?.actualizado_at || null, ingresaron: c[0].ingresaron });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Error al cargar los ajustes" });
+  }
+});
+
+// Habilitar o deshabilitar "Mi puntaje": solo el Administrador.
+programaPuntosRouter.put("/mi-puntaje-ajustes", requireRole("ADMIN"), async (req, res) => {
+  try {
+    const habilitado = Boolean(req.body?.habilitado);
+    await pool.query(
+      `INSERT INTO programa_ajustes (clave, valor, actualizado_por, actualizado_at) VALUES ('mi_puntaje', $1, $2, now())
+       ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor, actualizado_por = EXCLUDED.actualizado_por, actualizado_at = now()`,
+      [JSON.stringify({ habilitado }), req.usuario?.nombre || null]);
+    res.json({ ok: true, habilitado });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Error al guardar" });
+  }
+});
+
+// Vista previa para RRHH: exactamente lo que ve la persona en "Mi puntaje".
+programaPuntosRouter.get("/empleado/:id/vista-empleado", requireRole("ADMIN", "RRHH"), async (req, res) => {
+  if (!/^\d+$/.test(req.params.id)) return res.status(404).json({ error: "Empleado no encontrado" });
+  try {
+    const v = await vistaEmpleado(Number(req.params.id));
+    if (!v) return res.status(404).json({ error: "Empleado no encontrado" });
+    res.json(v);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Error al armar la vista" });
   }
 });
 

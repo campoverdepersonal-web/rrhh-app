@@ -20,15 +20,21 @@ import { importarUniformesRouter } from "./routes/importarUniformes.js";
 import { puestosRouter } from "./routes/puestos.js";
 import { programaPuntosRouter } from "./routes/programaPuntos.js";
 import { importarPuntosRouter } from "./routes/importarPuntos.js";
+import { miPuntajePublicoRouter, miPuntajeRouter } from "./routes/miPuntaje.js";
 import { aplicarEsquema } from "./db/aplicarEsquema.js";
 import { requireAuth } from "./middleware/auth.js";
 
 dotenv.config();
 
+if (!process.env.JWT_SECRET) {
+  console.warn("⚠️ Falta la variable JWT_SECRET: las sesiones usan una clave por defecto que figura en el código. Configurala en Render → Environment.");
+}
+
 const app = express();
 app.use(compression()); // respuestas comprimidas: el listado de empleados pesa ~10 veces menos
 app.use(cors());
 app.use(express.json());
+app.set("trust proxy", 1); // en Render: la IP real del visitante (para el límite de intentos)
 
 app.get("/api/health", (req, res) => res.json({ ok: true }));
 app.use("/api/auth", authRouter);
@@ -48,6 +54,8 @@ app.use("/api/uniformes", requireAuth, catalogoRouter);
 app.use("/api/alertas", requireAuth, alertasRouter);
 app.use("/api/historial", requireAuth, historialRouter);
 app.use("/api/puestos", requireAuth, puestosRouter);
+app.use("/api/mi-puntaje", miPuntajePublicoRouter);           // ingreso con DNI y clave (público)
+app.use("/api/mi-puntaje", requireAuth, miPuntajeRouter);
 app.use("/api/programa-puntos", requireAuth, importarPuntosRouter);
 app.use("/api/programa-puntos", requireAuth, programaPuntosRouter);
 app.use("/api/employees", requireAuth, importarEvaluacionesCompetenciasRouter);

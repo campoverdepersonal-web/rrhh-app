@@ -1002,3 +1002,56 @@ button, input, select {
 .config-guardar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 16px 0; position: sticky; bottom: 0; z-index: 2; }
 .config-programados { background: #fff8e1; margin-bottom: 16px; }
 @media (max-width: 900px) { .niveles-cards { grid-template-columns: repeat(2, 1fr); } }
+
+/* ---- Programa de Puntos · Etapa 3: Mi puntaje (link aparte para el personal) ---- */
+.mp-shell { min-height: 100vh; background: var(--color-bg, #f3f2ec); padding: 0 12px 32px; max-width: 520px; margin: 0 auto; }
+.mp-header { display: flex; align-items: center; gap: 10px; padding: 12px 2px; }
+.mp-header img { height: 34px; }
+.mp-header span { flex: 1; font-weight: 700; }
+.mp { display: flex; flex-direction: column; gap: 12px; }
+.mp-card { background: var(--color-surface, #fff); border-radius: 14px; padding: 16px; border: 1px solid var(--color-border); }
+.mp-card h2 { font-size: 1.05rem; margin: 0 0 8px; }
+.mp-puntaje { text-align: center; border-top: 6px solid var(--color-border); }
+.mp-nivel-DESTACADO { border-top-color: #7c5ce0; }
+.mp-nivel-VERDE { border-top-color: #1f9d7a; }
+.mp-nivel-AMARILLO { border-top-color: #e0a100; }
+.mp-nivel-ROJO { border-top-color: #d92d20; }
+.mp-hola { margin: 0 0 6px; color: var(--color-ink-soft); }
+.mp-numero { font-size: 3.6rem; font-weight: 800; line-height: 1; }
+.mp-etiqueta { color: var(--color-ink-soft); font-size: 0.85rem; margin-bottom: 8px; }
+.mp-nivel { font-size: 0.95rem; padding: 4px 14px; }
+.mp-faltan { margin: 12px 0 0; }
+.mp-congelados { background: #eef4fb; border-radius: 10px; padding: 10px; margin: 12px 0 0; font-size: 0.9rem; text-align: left; }
+.mp-muted { color: var(--color-ink-soft); font-size: 0.82rem; }
+.mp-beneficio { display: flex; justify-content: space-between; gap: 10px; padding: 10px 0; border-top: 1px solid var(--color-border); }
+.mp-beneficio-nombre { font-weight: 600; }
+.mp-estado { text-align: right; font-weight: 700; font-size: 0.85rem; white-space: nowrap; }
+.mp-habilitado { color: #11755d; }
+.mp-bloqueado { color: #8a5a00; }
+.mp-estado-detalle { font-weight: 400; font-size: 0.75rem; color: var(--color-ink-soft); }
+.mp-mov { display: grid; grid-template-columns: 78px 1fr auto; gap: 8px; padding: 8px 0; border-top: 1px solid var(--color-border); font-size: 0.88rem; align-items: baseline; }
+.mp-mov-fecha { color: var(--color-ink-soft); font-size: 0.8rem; }
+.mp-mov-puntos { font-weight: 700; }
+.mp-pos { color: #11755d; }
+.mp-neg { color: #b42318; }
+.mp-link { background: none; border: none; color: var(--color-primary); text-decoration: underline; cursor: pointer; padding: 8px 0; font-size: 0.88rem; }
+.mp-cambiar { display: block; margin: 12px auto 0; }
+.mp-reglas { padding-left: 18px; font-size: 0.88rem; line-height: 1.45; }
+.mp-revision { background: #f6f6f2; border-radius: 10px; padding: 10px; font-size: 0.88rem; }
+.mp-clave { display: flex; flex-direction: column; gap: 10px; }
+.mp-clave label { display: flex; flex-direction: column; gap: 4px; font-size: 0.88rem; }
+.mp-clave input { font-size: 1.3rem; letter-spacing: 0.4em; padding: 8px; }
+.mp-boton { width: 100%; padding: 12px; }
+.mp-error { color: var(--color-red); font-size: 0.88rem; }
+.modal-fondo { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45); display: flex; align-items: center; justify-content: center; z-index: 50; }
+.mp-telefono { width: 400px; max-width: 95vw; height: 88vh; background: var(--color-bg, #f3f2ec); border-radius: 22px; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 20px 50px rgba(0,0,0,.3); }
+.mp-telefono-barra { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; background: #fff; font-size: 0.82rem; font-weight: 600; }
+.mp-shell-previa { min-height: 0; overflow: auto; flex: 1; padding-top: 12px; }
+.mp-ingreso { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; }
+.mp-ingreso label { display: flex; flex-direction: column; gap: 4px; font-size: 0.9rem; font-weight: 600; }
+.mp-ingreso input { font-size: 1.2rem; padding: 10px; }
+.mp-acceso-box { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; font-size: 0.88rem; }
+.mp-acceso-dato { background: #f6f6f2; border-radius: var(--radius-sm); padding: 6px 10px; }
+.mp-acceso-dato strong { font-family: "IBM Plex Mono", monospace; font-size: 1rem; }
+.mp-link-copiar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; font-size: 0.85rem; }
+.mp-link-copiar code { background: #f6f6f2; padding: 4px 8px; border-radius: 6px; }

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
 import { NivelPill } from "./ProgramaPuntosVista.jsx";
+import MiPuntajeLegajo from "./MiPuntajeLegajo.jsx";
 
 // Pestaña "Programa de Puntos" del legajo (solo RRHH / Administrador).
 // Etapa 2: presentismo por mes, puntos extra (con anular + motivo) y rachas.
@@ -189,6 +190,7 @@ export default function ProgramaPuntosPanel({ employeeId }) {
           </div>
         ))}
       </div>
+      <MiPuntajeLegajo employeeId={employeeId} info={datos.miPuntaje} />
     </div>
   );
 }

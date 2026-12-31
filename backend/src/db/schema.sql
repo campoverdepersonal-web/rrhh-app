@@ -409,3 +409,34 @@ CREATE TABLE IF NOT EXISTS programa_reinicios (
   ejecutado_por   VARCHAR(160),
   created_at      TIMESTAMP NOT NULL DEFAULT now()
 );
+
+-- ===========================================================================
+-- PROGRAMA DE PUNTOS — Etapa 3: "Mi puntaje" (link aparte, se publica en Humand)
+-- El personal NO tiene usuario en la App Legajos. En el link de "Mi puntaje"
+-- ingresa con su DNI (sale del CUIL) y su clave fija: día y mes de ingreso
+-- (4 números). No se guarda ninguna clave: se calcula del legajo.
+-- ===========================================================================
+
+-- Ajustes generales (ej.: si "Mi puntaje" está habilitado). Arranca deshabilitado.
+CREATE TABLE IF NOT EXISTS programa_ajustes (
+  clave            VARCHAR(60) PRIMARY KEY,
+  valor            JSONB NOT NULL,
+  actualizado_por  VARCHAR(160),
+  actualizado_at   TIMESTAMP NOT NULL DEFAULT now()
+);
+
+-- Intentos fallidos por DNI: después de 5, el ingreso se bloquea un rato
+-- (cada bloqueo seguido dura el doble, hasta 24 horas).
+CREATE TABLE IF NOT EXISTS mi_puntaje_intentos (
+  dni               VARCHAR(12) PRIMARY KEY,
+  intentos          INTEGER NOT NULL DEFAULT 0,
+  bloqueos_seguidos INTEGER NOT NULL DEFAULT 0,
+  bloqueado_hasta   TIMESTAMP
+);
+
+-- Último ingreso de cada persona a "Mi puntaje" (para que RRHH vea quién entró).
+CREATE TABLE IF NOT EXISTS mi_puntaje_ingresos (
+  employee_id     INTEGER PRIMARY KEY REFERENCES employees(id) ON DELETE CASCADE,
+  ultimo_ingreso  TIMESTAMP NOT NULL,
+  cantidad        INTEGER NOT NULL DEFAULT 1
+);

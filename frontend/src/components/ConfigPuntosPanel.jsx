@@ -74,6 +74,8 @@ export default function ConfigPuntosPanel() {
         </div>
       </div>
 
+      <MiPuntajeAjuste />
+
       {datos.programados.length > 0 && (
         <div className="panel config-programados">
           <strong>Cambios programados:</strong>
@@ -136,6 +138,53 @@ export default function ConfigPuntosPanel() {
           </div>
         ))}
       </div>
+    </div>
+  );
+}
+
+// Interruptor de "Mi puntaje" (solo el Administrador lo cambia) y el link para Humand.
+function MiPuntajeAjuste() {
+  const [aj, setAj] = useState(null);
+  const [error, setError] = useState(null);
+  const [copiado, setCopiado] = useState(false);
+  const rol = (() => { try { return JSON.parse(localStorage.getItem("rrhh_usuario"))?.rol; } catch { return null; } })();
+  const cargar = () => api.getMiPuntajeAjustes().then(setAj).catch((e) => setError(e.message));
+  useEffect(() => { cargar(); }, []);
+  if (!aj) return null;
+  const link = `${window.location.origin}/mi-puntaje.html`;
+
+  async function cambiar() {
+    const habilitar = !aj.habilitado;
+    const texto = habilitar
+      ? "¿Habilitar \"Mi puntaje\"? Todo el personal activo va a poder ingresar al link con su DNI y el día y mes de ingreso, y ver su propio puntaje. Según lo acordado, se habilita en mayo de 2027."
+      : "¿Deshabilitar \"Mi puntaje\"? Se cierran las sesiones abiertas y nadie del personal va a poder ingresar.";
+    if (!window.confirm(texto)) return;
+    try { await api.setMiPuntajeHabilitado(habilitar); await cargar(); } catch (e) { setError(e.message); }
+  }
+
+  return (
+    <div className="panel" style={{ marginBottom: 16 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 16, alignItems: "center" }}>
+        <div>
+          <h2 style={{ marginBottom: 4 }}>"Mi puntaje" para el personal</h2>
+          <p className="muted" style={{ fontSize: "0.82rem", margin: 0 }}>
+            Link aparte de la App Legajos, para publicar en Humand. Usuario: DNI · Clave: día y mes de ingreso (4 números, fija).
+            {` ${aj.ingresaron} ${aj.ingresaron === 1 ? "persona ya ingresó" : "personas ya ingresaron"}.`}
+            {aj.actualizadoPor ? ` Último cambio: ${aj.actualizadoPor}, ${new Date(aj.actualizadoEl).toLocaleDateString("es-AR")}.` : ""}
+          </p>
+        </div>
+        <div style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+          <span className={`vp-pill ${aj.habilitado ? "vp-nuevo" : "vp-igual"}`}>{aj.habilitado ? "Habilitado" : "Deshabilitado"}</span><br />
+          {rol === "ADMIN"
+            ? <button className="btn-primary" style={{ marginTop: 6 }} onClick={cambiar}>{aj.habilitado ? "Deshabilitar" : "Habilitar"}</button>
+            : <span className="muted" style={{ fontSize: "0.75rem" }}>Solo el Administrador lo cambia</span>}
+        </div>
+      </div>
+      <div className="mp-link-copiar">
+        Link para Humand: <code>{link}</code>
+        <button className="link-button" onClick={() => { navigator.clipboard?.writeText(link); setCopiado(true); setTimeout(() => setCopiado(false), 2000); }}>{copiado ? "¡Copiado!" : "Copiar"}</button>
+      </div>
+      {error && <p style={{ color: "var(--color-red)", fontSize: "0.85rem" }}>{error}</p>}
     </div>
   );
 }

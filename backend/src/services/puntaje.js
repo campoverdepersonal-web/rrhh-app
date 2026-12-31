@@ -207,7 +207,7 @@ export function calcularPuntaje(h, versiones, hoy = hoyArgentina()) {
       if (cuenta(f)) mov({ fecha: f, origen: "EXTRA", concepto, puntosMerito: 0, nota: `Anulado: ${x.anulado_motivo || ""}`, cargadoPor: x.cargado_por });
       continue;
     }
-    merito({ fecha: f, origen: "EXTRA", concepto, puntos: cfgEn(f).puntosExtra[x.concepto] ?? 0, cargadoPor: x.cargado_por });
+    merito({ fecha: f, origen: "EXTRA", codigo: x.concepto, concepto, puntos: cfgEn(f).puntosExtra[x.concepto] ?? 0, cargadoPor: x.cargado_por });
   }
 
   // Aniversario: 10 cada año desde la fecha de ingreso.
@@ -280,7 +280,7 @@ export function calcularPuntaje(h, versiones, hoy = hoyArgentina()) {
   for (const s of items) {
     if (s.fecha > hasta || s.fecha < INICIO_PROGRAMA) continue;   // lo anterior al programa no se lista
     mov({
-      fecha: s.fecha, origen: "SANCION", sancionId: s.id,
+      fecha: s.fecha, origen: "SANCION", sancionId: s.id, tipoSancion: s.tipo, sinEfecto: Boolean(s.sinEfecto), tolerado: Boolean(s.tolerado),
       concepto: `${NOMBRE_SANCION[s.tipo]}${s.esFaltante ? ` · faltantes de caja $${s.totalFaltantes.toLocaleString("es-AR")}` : ""}`,
       puntosBase: s.efectoBase ?? (s.puntos > 0 && cuenta(s.fecha) ? -s.puntos : 0),
       nota: s.nota, avisoRepasoCaja: s.avisoRepasoCaja || false, cargadoPor: s.cargadoPor,
@@ -307,6 +307,7 @@ export function calcularPuntaje(h, versiones, hoy = hoyArgentina()) {
     nivel,
     nivelNombre: NIVELES[nivel].nombre,
     proximo: proximoNivel(puntaje, cfgHoy),
+    config: { niveles: cfgHoy.niveles, topes: cfgHoy.topes, piso: cfgHoy.piso, recuperacionMensual: cfgHoy.recuperacionMensual },
     avisoRepasoCaja: items.some((i) => i.avisoRepasoCaja && mesDe(i.fecha) === mesDe(hoy)) || items.some((i) => i.avisoRepasoCaja && mesDe(i.fecha) === ultimoMesCerrado),
     historial,
     movimientos,
