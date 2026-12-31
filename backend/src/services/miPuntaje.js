@@ -5,8 +5,31 @@
 // de sanciones, detalles de puntos extra (pueden nombrar a otras personas),
 // motivos de presentismo, y comparaciones con otras personas.
 // ---------------------------------------------------------------------------
-import { puntajesDe, NIVELES } from "./puntaje.js";
-import { CONCEPTOS_EXTRA, ESQUEMAS, esquemaDeEmpleado, mapaEsquemasManuales, hoyArgentina } from "./programaPuntos.js";
+import { puntajesDe, NIVELES, nivelDe } from "./puntaje.js";
+import { CONCEPTOS_EXTRA, ESQUEMAS, INICIO_PROGRAMA, esquemaDeEmpleado, mapaEsquemasManuales, hoyArgentina } from "./programaPuntos.js";
+
+const iso = (d) => (d instanceof Date ? d.toISOString().slice(0, 10) : d ? String(d).slice(0, 10) : null);
+const diasEntre = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
+// Misma fecha N años / meses después (29/2 → 28/2; 31 → último día del mes).
+function sumarMesesDia(fechaISO, n) {
+  const [y, m, d] = fechaISO.split("-").map(Number);
+  const base = new Date(Date.UTC(y, m - 1 + n, 1));
+  const ultimo = new Date(Date.UTC(base.getUTCFullYear(), base.getUTCMonth() + 1, 0)).getUTCDate();
+  return `${base.getUTCFullYear()}-${String(base.getUTCMonth() + 1).padStart(2, "0")}-${String(Math.min(d, ultimo)).padStart(2, "0")}`;
+}
+
+// Rango del nivel actual y cuánto margen tiene antes de bajar.
+function rangoNivel(nivel, puntaje, cfg) {
+  const n = cfg.niveles;
+  const tabla = {
+    DESTACADO: { desde: n.DESTACADO, inferior: "Verde" },
+    VERDE: { desde: n.VERDE, hasta: n.DESTACADO - 1, inferior: "Amarillo" },
+    AMARILLO: { desde: n.AMARILLO, hasta: n.VERDE - 1, inferior: "Rojo" },
+    ROJO: { desde: cfg.piso, hasta: n.AMARILLO - 1, inferior: null },
+  };
+  const t = tabla[nivel];
+  return { ...t, margen: t.inferior ? puntaje - t.desde : null };
+}
 
 const NOMBRE_SANCION = { LLAMADO_ATENCION: "Llamado de atención", APERCIBIMIENTO: "Apercibimiento", SUSPENSION: "Suspensión" };
 
@@ -60,7 +83,50 @@ export async function vistaEmpleado(employeeId, hoy = hoyArgentina()) {
       tipo: m.origen === "SANCION" ? "SANCION" : m.origen === "RECUPERACION" ? "BASE" : m.origen === "REINICIO" ? "REINICIO" : "MERITO",
       puntos: m.origen === "SANCION" || m.origen === "RECUPERACION" ? (m.puntosBase ?? 0) : (m.puntosMerito ?? 0),
     }));
+  const cfg = r.config;
+  const mesActual = hoy.slice(0, 7);
+  const sumaMes = (ym) => r.movimientos.filter((m) => m.fecha.slice(0, 7) === ym && (m.puntosMerito ?? 0) > 0).reduce((a, m) => a + m.puntosMerito, 0);
+  const mesAnterior = (() => { const [y, m] = mesActual.split("-").map(Number); const d = new Date(Date.UTC(y, m - 2, 1)); return d.toISOString().slice(0, 7); })();
+
+  // Próximos méritos automáticos que puede sumar.
+  const ingreso = iso(r.emp.fecha_reingreso) || iso(r.emp.fecha_ingreso);
+  const proximos = [];
+  if (ingreso) {
+    let n = 1;
+    while (sumarMesesDia(ingreso, 12 * n) <= hoy) n++;
+    const f = sumarMesesDia(ingreso, 12 * n);
+    proximos.push({ fecha: f, concepto: `Tu aniversario (${n} ${n === 1 ? "año" : "años"} en la empresa)`, puntos: cfg.meritos.aniversario, enDias: diasEntre(hoy, f) });
+    const fb = sumarMesesDia(ingreso, 3);
+    if (ingreso >= INICIO_PROGRAMA && fb > hoy) {
+      proximos.push({ fecha: fb, concepto: "Bienvenida: 3 meses sin sanciones", puntos: cfg.meritos.bienvenida, enDias: diasEntre(hoy, fb) });
+    }
+  }
+  proximos.sort((a, b) => a.enDias - b.enDias);
+
+  const rango = rangoNivel(r.nivel, r.puntaje, cfg);
+  // Qué pasaría con un llamado de atención: la base baja y los méritos se
+  // congelan, así que el puntaje pasa a ser la base.
+  const baseTras = Math.max(cfg.piso, r.base - cfg.sanciones.LLAMADO_ATENCION);
+  const nivelTras = nivelDe(baseTras, cfg);
+  const trasLlamado = { puntaje: baseTras, nivel: nivelTras, nivelNombre: NIVELES[nivelTras].nombre, bajaDeNivel: nivelTras !== r.nivel };
+  const mesesParaBase100 = r.base < 100 && cfg.recuperacionMensual > 0 ? Math.ceil((100 - r.base) / cfg.recuperacionMensual) : 0;
+  const nombresExtra = Object.fromEntries(Object.entries(CONCEPTOS_EXTRA).map(([k, v]) => [k, v.nombre]));
+
   return {
+    rango,
+    trasLlamado,
+    sumadoEsteMes: sumaMes(mesActual),
+    sumadoMesAnterior: sumaMes(mesAnterior),
+    proximos,
+    racha: { mesesEnCurso: r.racha.enCurso.length, faltan: 3 - r.racha.enCurso.length, puntos: cfg.meritos.racha, enEspera: r.racha.enEspera },
+    mesesParaBase100,
+    evolucion: r.historial.slice(-6).map((h) => ({ mes: h.mes, puntaje: h.puntaje, nivel: h.nivel })),
+    reglas: {
+      sanciones: cfg.sanciones,
+      meritos: cfg.meritos,
+      puntosExtra: Object.entries(cfg.puntosExtra).map(([k, v]) => ({ nombre: nombresExtra[k] || k, puntos: v })),
+      toleranciaFaltantes: cfg.toleranciaFaltantes,
+    },
     nombre: r.emp.nombre,
     hoy,
     puntaje: r.puntaje,

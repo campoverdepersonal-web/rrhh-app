@@ -1055,3 +1055,54 @@ button, input, select {
 .mp-acceso-dato strong { font-family: "IBM Plex Mono", monospace; font-size: 1rem; }
 .mp-link-copiar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; font-size: 0.85rem; }
 .mp-link-copiar code { background: #f6f6f2; padding: 4px 8px; border-radius: 6px; }
+
+/* ---- Mi puntaje: visual motivadora, celular y computadora ---- */
+.mp-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+@media (min-width: 900px) {
+  .mp-shell:not(.mp-shell-previa) { max-width: 1040px; padding: 0 24px 40px; }
+  .mp:not(.mp-previa) { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+}
+.mp-escala { margin: 30px 6px 6px; }
+.mp-escala-barra { position: relative; height: 12px; border-radius: 999px; background: #eee; }
+.mp-tramo { position: absolute; top: 0; height: 100%; opacity: 0.35; }
+.mp-tramo-actual { opacity: 1; }
+.mp-tramo-ROJO { background: #d92d20; }
+.mp-escala-barra { overflow: visible; }
+.mp-escala-barra .mp-tramo:first-child { border-radius: 999px 0 0 999px; }
+.mp-escala-barra .mp-tramo:nth-child(4) { border-radius: 0 999px 999px 0; }
+.mp-tramo-AMARILLO { background: #e0a100; }
+.mp-tramo-VERDE { background: #1f9d7a; }
+.mp-tramo-DESTACADO { background: #7c5ce0; }
+.mp-evo-barra.mp-tramo-ROJO, .mp-evo-barra.mp-tramo-DESTACADO { border-radius: 6px 6px 2px 2px; }
+.mp-marcador { position: absolute; top: -6px; width: 4px; height: 24px; background: #1d2a22; border-radius: 2px; transform: translateX(-2px); }
+.mp-marcador span { position: absolute; top: -20px; left: 50%; transform: translateX(-50%); font-size: 0.72rem; font-weight: 800; }
+.mp-escala-etiquetas { position: relative; height: 32px; margin-top: 6px; }
+.mp-escala-etiquetas span { position: absolute; font-size: 0.7rem; color: var(--color-ink-soft); white-space: nowrap; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; line-height: 1.2; }
+.mp-escala-etiquetas small { opacity: 0.8; }
+.mp-escala-etiquetas .mp-etq-actual { color: #1d2a22; font-weight: 800; }
+.mp-progreso { margin-top: 6px; text-align: left; }
+.mp-progreso-texto { font-size: 0.92rem; margin-bottom: 6px; }
+.mp-progreso-barra { height: 10px; background: #eee; border-radius: 999px; overflow: hidden; }
+.mp-progreso-barra div { height: 100%; background: linear-gradient(90deg, #1f9d7a, #7c5ce0); border-radius: 999px; }
+.mp-alerta { background: #fff4e0; color: #8a5a00; border-radius: 10px; padding: 10px; margin: 12px 0 0; font-size: 0.88rem; text-align: left; }
+.mp-proximo { display: flex; gap: 12px; padding: 10px 0; border-top: 1px solid var(--color-border); align-items: flex-start; }
+.mp-proximo:first-of-type { border-top: none; }
+.mp-proximo-icono { font-size: 1.4rem; line-height: 1.2; }
+.mp-proximo-titulo { font-weight: 700; font-size: 0.92rem; }
+.mp-racha-puntos { display: flex; gap: 6px; margin: 6px 0; }
+.mp-racha-puntos span { width: 28px; height: 8px; border-radius: 999px; background: #eee; }
+.mp-racha-puntos span.lleno { background: #e8590c; }
+.mp-evolucion { display: flex; gap: 8px; align-items: flex-end; height: 140px; padding-top: 18px; }
+.mp-evo-col { flex: 1; display: flex; flex-direction: column; align-items: center; height: 100%; justify-content: flex-end; gap: 4px; }
+.mp-evo-barra { width: 100%; max-width: 38px; border-radius: 6px 6px 2px 2px; opacity: 0.85; }
+.mp-evo-valor { font-size: 0.72rem; font-weight: 700; }
+.mp-evo-mes { font-size: 0.72rem; color: var(--color-ink-soft); }
+.mp-subtitulo { font-size: 0.92rem; margin: 16px 0 6px; }
+.mp-suma { color: #11755d; }
+.mp-resta { color: #b42318; }
+.mp-tabla { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+.mp-tabla td { padding: 6px 0; border-top: 1px solid var(--color-border); vertical-align: top; }
+.mp-tabla td:last-child { text-align: right; font-weight: 700; white-space: nowrap; padding-left: 10px; color: #11755d; }
+.mp-tabla td.mp-neg { color: #b42318; }
+.mp-tabla td.mp-cero { color: var(--color-ink-soft); }
+.mp-card details summary { cursor: pointer; list-style-position: outside; }

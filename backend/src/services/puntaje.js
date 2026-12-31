@@ -307,7 +307,10 @@ export function calcularPuntaje(h, versiones, hoy = hoyArgentina()) {
     nivel,
     nivelNombre: NIVELES[nivel].nombre,
     proximo: proximoNivel(puntaje, cfgHoy),
-    config: { niveles: cfgHoy.niveles, topes: cfgHoy.topes, piso: cfgHoy.piso, recuperacionMensual: cfgHoy.recuperacionMensual },
+    config: {
+      niveles: cfgHoy.niveles, topes: cfgHoy.topes, piso: cfgHoy.piso, recuperacionMensual: cfgHoy.recuperacionMensual,
+      sanciones: cfgHoy.sanciones, meritos: cfgHoy.meritos, puntosExtra: cfgHoy.puntosExtra, toleranciaFaltantes: cfgHoy.toleranciaFaltantes,
+    },
     avisoRepasoCaja: items.some((i) => i.avisoRepasoCaja && mesDe(i.fecha) === mesDe(hoy)) || items.some((i) => i.avisoRepasoCaja && mesDe(i.fecha) === ultimoMesCerrado),
     historial,
     movimientos,
