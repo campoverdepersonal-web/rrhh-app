@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { cargarVersiones, configEn } from "../services/configPuntos.js";
 import { pool } from "../db/pool.js";
 import {
   ESTADOS_SANCION, TIPOS_SUSPENSION, TOLERANCIA_FALTANTES, AVISO_FALTANTES_CANTIDAD,
@@ -38,7 +39,12 @@ async function listar(employeeId, db = pool) {
   const porId = new Map(sanciones.rows.map((s) => [s.id, s]));
   // Vigencia calculada automáticamente (misma regla que la escala de Alertas).
   const vigencias = vigenciaSanciones(sanciones.rows, hoyArgentina());
-  return sanciones.rows.map((s) => ({ ...serialize(s, porSancion.get(s.id) || [], porId), vigencia: vigencias.get(s.id) || null }));
+  // Tolerancia y aviso de faltantes: según la configuración vigente en el mes de los faltantes.
+  const versiones = await cargarVersiones(db);
+  return sanciones.rows.map((s) => {
+    const cfg = configEn(versiones, toISO(s.faltante_mes) || toISO(s.fecha));
+    return { ...serialize(s, porSancion.get(s.id) || [], porId, cfg), vigencia: vigencias.get(s.id) || null };
+  });
 }
 
 async function leerUna(employeeId, id, db = pool) {
@@ -355,7 +361,7 @@ sancionesRouter.delete("/:id", async (req, res) => {
   }
 });
 
-function serialize(row, faltantes = [], porId = new Map()) {
+function serialize(row, faltantes = [], porId = new Map(), cfg = { toleranciaFaltantes: TOLERANCIA_FALTANTES, avisoFaltantesCantidad: AVISO_FALTANTES_CANTIDAD }) {
   const total = faltantes.reduce((acc, f) => acc + Number(f.monto), 0);
   const grupoId = row.mismo_hecho_id || ([...porId.values()].some((s) => s.mismo_hecho_id === row.id) ? row.id : null);
   const vinculadas = grupoId
@@ -378,8 +384,8 @@ function serialize(row, faltantes = [], porId = new Map()) {
     faltanteMes: row.faltante_mes ? toISO(row.faltante_mes).slice(0, 7) : null,
     faltantes: faltantes.map((f) => ({ id: f.id, fecha: toISO(f.fecha), monto: Number(f.monto), detalle: f.detalle, cargadoPor: f.cargado_por })),
     faltantesTotal: total,
-    faltantesTolerado: row.es_faltante_caja && !row.sin_tolerancia && total <= TOLERANCIA_FALTANTES,
-    avisoRepasoCaja: row.es_faltante_caja && faltantes.length >= AVISO_FALTANTES_CANTIDAD,
+    faltantesTolerado: row.es_faltante_caja && !row.sin_tolerancia && total <= cfg.toleranciaFaltantes,
+    avisoRepasoCaja: row.es_faltante_caja && faltantes.length >= cfg.avisoFaltantesCantidad,
     sinTolerancia: row.sin_tolerancia,
     sinToleranciaMotivo: row.sin_tolerancia_motivo,
     responsableSinDefinir: row.responsable_sin_definir,

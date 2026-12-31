@@ -6,12 +6,16 @@ import {
   INICIO_PROGRAMA, INICIO_OFICIAL, esquemaSugerido, periodosDisponibles, claveLugar, mapaEsquemasManuales,
   CONCEPTOS_EXTRA, calcularRachas, primerMesCompleto, sumarMeses, hoyArgentina,
 } from "../services/programaPuntos.js";
+import { cargarVersiones, configEn, validarValores, diferencias, ETIQUETAS, aplanar, CONFIG_INICIAL } from "../services/configPuntos.js";
+import { puntajesDe, NIVELES } from "../services/puntaje.js";
+import { esquemaDeEmpleado as esquemaEmp } from "../services/programaPuntos.js";
 
 export const programaPuntosRouter = Router();
 
 // GET /api/programa-puntos/definiciones — listas para los formularios.
-programaPuntosRouter.get("/definiciones", (req, res) => {
-  const hoy = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Argentina/Buenos_Aires" }).format(new Date());
+programaPuntosRouter.get("/definiciones", async (req, res) => {
+  const hoy = hoyArgentina();
+  const cfg = configEn(await cargarVersiones().catch(() => []), hoy);
   res.json({
     inicioPrograma: INICIO_PROGRAMA,
     inicioOficial: INICIO_OFICIAL,
@@ -20,8 +24,8 @@ programaPuntosRouter.get("/definiciones", (req, res) => {
     esquemas: ESQUEMAS,
     estadosSancion: ESTADOS_SANCION,
     tiposSuspension: TIPOS_SUSPENSION,
-    toleranciaFaltantes: TOLERANCIA_FALTANTES,
-    avisoFaltantesCantidad: AVISO_FALTANTES_CANTIDAD,
+    toleranciaFaltantes: cfg.toleranciaFaltantes ?? TOLERANCIA_FALTANTES,
+    avisoFaltantesCantidad: cfg.avisoFaltantesCantidad ?? AVISO_FALTANTES_CANTIDAD,
   });
 });
 
@@ -165,6 +169,7 @@ programaPuntosRouter.get("/empleado/:id", requireRole("ADMIN", "RRHH"), async (r
     const iso = (d) => (d instanceof Date ? d.toISOString().slice(0, 10) : d ? String(d).slice(0, 10) : null);
     const ingreso = iso(e.fecha_reingreso) || iso(e.fecha_ingreso);
     const hoy = hoyArgentina();
+    const versionesCfg = await cargarVersiones();
     const ultimoMesCerrado = sumarMeses(`${hoy.slice(0, 7)}-01`, -1);
     const desde = primerMesCompleto(ingreso);
     // Desde el reingreso arranca de cero: no cuenta el presentismo anterior.
@@ -188,7 +193,7 @@ programaPuntosRouter.get("/empleado/:id", requireRole("ADMIN", "RRHH"), async (r
         fecha: x.fecha_iso,
         concepto: x.concepto,
         conceptoNombre: CONCEPTOS_EXTRA[x.concepto]?.nombre || x.concepto,
-        puntos: CONCEPTOS_EXTRA[x.concepto]?.puntos ?? 0,
+        puntos: configEn(versionesCfg, x.fecha_iso).puntosExtra[x.concepto] ?? CONCEPTOS_EXTRA[x.concepto]?.puntos ?? 0,
         detalle: x.detalle,
         anulado: x.anulado,
         anuladoMotivo: x.anulado_motivo,
@@ -196,6 +201,12 @@ programaPuntosRouter.get("/empleado/:id", requireRole("ADMIN", "RRHH"), async (r
         cargadoPor: x.cargado_por,
       })),
       rachas: racha,
+      puntaje: await (async () => {
+        const r = (await puntajesDe([Number(id)], hoy)).get(Number(id));
+        if (!r) return null;
+        const { emp: _e, ...resto } = r;
+        return resto;
+      })(),
     });
   } catch (err) {
     console.error(err);
@@ -219,6 +230,112 @@ programaPuntosRouter.put("/puntos-extra/:id", requireRole("ADMIN", "RRHH"), asyn
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: "Error al guardar" });
+  }
+});
+
+// ===========================================================================
+// Etapa 1B — Configuración, puntajes y reconocimientos (solo RRHH / Administrador)
+// ===========================================================================
+
+// GET /api/programa-puntos/config — valores vigentes hoy, cambios programados
+// y el historial de cambios (quién, cuándo, desde qué fecha).
+programaPuntosRouter.get("/config", requireRole("ADMIN", "RRHH"), async (req, res) => {
+  try {
+    const hoy = hoyArgentina();
+    const versiones = await cargarVersiones();
+    const fecha = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.fecha || "")) ? req.query.fecha : hoy;
+    res.json({
+      hoy,
+      fecha,
+      vigente: configEn(versiones, hoy),
+      vigenteEnFecha: configEn(versiones, fecha),
+      inicial: CONFIG_INICIAL,
+      etiquetas: ETIQUETAS,
+      programados: versiones.filter((v) => v.vigente_desde > hoy).map((v) => ({ vigenteDesde: v.vigente_desde, cambios: v.cambios, creadoPor: v.creado_por })),
+      historial: [...versiones].reverse().map((v) => ({
+        id: v.id, vigenteDesde: v.vigente_desde, cambios: v.cambios || [], creadoPor: v.creado_por, creadoEl: v.created_at,
+      })),
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Error al cargar la configuración" });
+  }
+});
+
+// PUT /api/programa-puntos/config { vigenteDesde, valores } — guarda una
+// versión nueva. Rige desde hoy o una fecha futura (nunca hacia atrás, así no
+// cambia lo ya calculado).
+programaPuntosRouter.put("/config", requireRole("ADMIN", "RRHH"), async (req, res) => {
+  try {
+    const hoy = hoyArgentina();
+    const desde = String(req.body?.vigenteDesde || "").slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(desde)) return res.status(400).json({ error: "Indicá desde qué fecha rige el cambio" });
+    if (desde < hoy) return res.status(400).json({ error: "El cambio tiene que regir desde hoy o desde una fecha futura: así no modifica lo ya calculado" });
+    const v = validarValores(req.body?.valores);
+    if (v.error) return res.status(400).json({ error: v.error });
+    const versiones = await cargarVersiones();
+    const cambios = diferencias(configEn(versiones, desde), v.valores);
+    if (!cambios.length) return res.status(400).json({ error: "No cambiaste ningún valor" });
+    await pool.query(
+      `INSERT INTO programa_config_versiones (vigente_desde, valores, cambios, creado_por) VALUES ($1, $2, $3, $4)`,
+      [desde, JSON.stringify(v.valores), JSON.stringify(cambios), req.usuario?.nombre || null]);
+    res.json({ ok: true, cambios });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Error al guardar la configuración" });
+  }
+});
+
+// GET /api/programa-puntos/puntajes — puntaje de todo el personal activo
+// (vista de RRHH): cantidad por nivel y listado.
+programaPuntosRouter.get("/puntajes", requireRole("ADMIN", "RRHH"), async (req, res) => {
+  try {
+    const hoy = hoyArgentina();
+    const { rows } = await pool.query(`SELECT id FROM employees WHERE estado <> 'BAJA'`);
+    const [puntajes, manuales] = await Promise.all([puntajesDe(rows.map((r) => r.id), hoy), mapaEsquemasManuales()]);
+    const porNivel = { DESTACADO: 0, VERDE: 0, AMARILLO: 0, ROJO: 0 };
+    const personas = [...puntajes.values()].map((p) => {
+      porNivel[p.nivel]++;
+      const esq = esquemaEmp(p.emp, manuales);
+      return {
+        id: p.emp.id, legajo: p.emp.legajo, nombre: p.emp.nombre, apellido: p.emp.apellido,
+        lugarTrabajo: p.emp.lugar_trabajo, puesto: p.emp.puesto, sector: p.emp.sector,
+        esquema: esq.esquema, esquemaNombre: ESQUEMAS[esq.esquema] || null,
+        base: p.base, meritos: p.meritos, congelados: p.congelados, puntaje: p.puntaje,
+        nivel: p.nivel, nivelNombre: NIVELES[p.nivel].nombre, faltanProximo: p.proximo?.faltan ?? null,
+        proximoNivel: p.proximo ? NIVELES[p.proximo.nivel].nombre : null,
+        avisoRepasoCaja: p.avisoRepasoCaja,
+      };
+    }).sort((a, b) => a.apellido.localeCompare(b.apellido, "es") || a.nombre.localeCompare(b.nombre, "es"));
+    res.json({ hoy, porNivel, personas });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Error al calcular los puntajes" });
+  }
+});
+
+// GET /api/programa-puntos/reconocimientos — cantidad de comentarios Positivo o
+// Felicitación que dio cada líder por mes (desde el inicio del programa).
+programaPuntosRouter.get("/reconocimientos", requireRole("ADMIN", "RRHH"), async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      `SELECT btrim(lider) AS lider, to_char(fecha, 'YYYY-MM') AS mes, count(*)::int AS cantidad
+       FROM comentarios_lider
+       WHERE tipo IN ('POSITIVO', 'FELICITACION') AND fecha >= $1 AND btrim(comentario) <> ''
+       GROUP BY btrim(lider), to_char(fecha, 'YYYY-MM') ORDER BY 2, 1`, [INICIO_PROGRAMA]);
+    const meses = [...new Set(rows.map((r) => r.mes))].sort();
+    const porLider = new Map();
+    for (const r of rows) {
+      const clave = r.lider.toLowerCase();
+      if (!porLider.has(clave)) porLider.set(clave, { lider: r.lider, meses: {}, total: 0 });
+      const l = porLider.get(clave);
+      l.meses[r.mes] = (l.meses[r.mes] || 0) + r.cantidad;
+      l.total += r.cantidad;
+    }
+    res.json({ meses, lideres: [...porLider.values()].sort((a, b) => b.total - a.total) });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Error al cargar los reconocimientos" });
   }
 });
 

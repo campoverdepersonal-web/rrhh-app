@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
+import { NivelPill } from "./ProgramaPuntosVista.jsx";
 
 // Pestaña "Programa de Puntos" del legajo (solo RRHH / Administrador).
 // Etapa 2: presentismo por mes, puntos extra (con anular + motivo) y rachas.
@@ -15,6 +16,7 @@ export default function ProgramaPuntosPanel({ employeeId }) {
   const [anulando, setAnulando] = useState(null); // id del punto extra
   const [motivo, setMotivo] = useState("");
   const [guardando, setGuardando] = useState(false);
+  const [verTodos, setVerTodos] = useState(false);
 
   const cargar = () => api.getPuntosEmpleado(employeeId).then(setDatos).catch((e) => setError(e.message));
   useEffect(() => { setDatos(null); cargar(); }, [employeeId]);
@@ -37,27 +39,90 @@ export default function ProgramaPuntosPanel({ employeeId }) {
   if (!datos) return <div className="loading-state">Cargando…</div>;
 
   const { presentismo, puntosExtra, rachas } = datos;
-  const sumanPres = presentismo.filter((p) => p.suma).length;
-  const extrasVigentes = puntosExtra.filter((x) => !x.anulado);
-  const ptsExtra = extrasVigentes.reduce((a, x) => a + x.puntos, 0);
+  const pj = datos.puntaje;
 
   return (
     <div className="programa-puntos">
-      <div className="panel">
-        <h2>Programa de Puntos</h2>
-        <p className="muted" style={{ fontSize: "0.82rem", marginTop: 0 }}>
-          Datos que llegan por Excel y racha calculada. Solo los ve RRHH. El puntaje total se va a sumar cuando
-          esté lista la etapa del cálculo. Puede sumar presentismo desde <strong>{mesTexto(datos.primerMesQueSuma)}</strong>;
-          el mes en curso suma recién cuando termina.
-        </p>
-        <div className="badge-facts">
-          <div><div className="fact-label">Meses con presentismo que suman</div><div className="fact-value">{sumanPres} <span className="muted" style={{ fontSize: "0.8rem" }}>({sumanPres * 5} pts)</span></div></div>
-          <div><div className="fact-label">Puntos extra</div><div className="fact-value">{extrasVigentes.length} <span className="muted" style={{ fontSize: "0.8rem" }}>({ptsExtra} pts)</span></div></div>
-          <div><div className="fact-label">Rachas</div><div className="fact-value">{rachas.rachas.length} <span className="muted" style={{ fontSize: "0.8rem" }}>({rachas.rachas.length * 5} pts)</span></div></div>
+      {pj && (
+        <div className="panel">
+          <div className="puntaje-cabecera">
+            <div>
+              <h2 style={{ marginBottom: 4 }}>Programa de Puntos</h2>
+              <p className="muted" style={{ fontSize: "0.8rem", margin: 0 }}>
+                Calculado con los hechos del legajo desde el 1/1/2027. Solo lo ve RRHH durante la prueba piloto.
+              </p>
+            </div>
+            <div className="puntaje-grande">
+              <span className="puntaje-numero">{pj.puntaje}</span>
+              <NivelPill nivel={pj.nivel} nombre={pj.nivelNombre} />
+            </div>
+          </div>
+          <div className="badge-facts">
+            <div><div className="fact-label">Base</div><div className="fact-value">{pj.base}</div></div>
+            <div><div className="fact-label">Méritos</div><div className="fact-value">{pj.meritos}</div></div>
+            <div><div className="fact-label">Congelados</div><div className="fact-value" style={{ color: pj.congelados ? "var(--color-primary)" : "inherit" }}>{pj.congelados}</div></div>
+            <div><div className="fact-label">Próximo nivel</div><div className="fact-value" style={{ fontSize: "0.95rem" }}>{pj.proximo ? `faltan ${pj.proximo.faltan}` : "nivel máximo"}</div></div>
+          </div>
+          {pj.congelados > 0 && (
+            <p className="congelado-aviso">
+              ❄ Tiene {pj.congelados} puntos congelados: no los perdió, vuelven a contar cuando su base llegue a 100.
+            </p>
+          )}
+          {pj.avisoRepasoCaja && <p className="vp-aviso" style={{ fontSize: "0.85rem" }}>⚠️ Corresponde repaso del procedimiento de caja.</p>}
         </div>
-      </div>
+      )}
 
-      <div className="grid-2" style={{ alignItems: "start" }}>
+      {pj && (
+        <div className="panel" style={{ marginTop: 16 }}>
+          <h2>Movimientos</h2>
+          {!pj.movimientos.length ? <p className="muted">Todavía no hay movimientos desde el 1/1/2027.</p> : (
+            <>
+              <div className="vp-tabla-wrap" style={{ maxHeight: verTodos ? "none" : 420 }}>
+                <table className="vp-tabla">
+                  <thead><tr><th>Fecha</th><th>Concepto</th><th className="num">Base</th><th className="num">Méritos</th><th>Cargó</th></tr></thead>
+                  <tbody>
+                    {pj.movimientos.map((m, i) => (
+                      <tr key={i} className={m.puntosBase === 0 && m.puntosMerito === undefined || m.puntosMerito === 0 ? "mov-cero" : ""}>
+                        <td>{ddmm(m.fecha)}</td>
+                        <td>
+                          {m.concepto}
+                          {m.nota && <div className="muted" style={{ fontSize: "0.74rem" }}>{m.nota}</div>}
+                          {m.avisoRepasoCaja && <div className="vp-aviso">⚠️ Corresponde repaso del procedimiento de caja</div>}
+                        </td>
+                        <td className="num">{m.puntosBase === undefined ? "" : <span className={m.puntosBase < 0 ? "mov-neg" : m.puntosBase > 0 ? "mov-pos" : ""}>{m.puntosBase > 0 ? `+${m.puntosBase}` : m.puntosBase}</span>}</td>
+                        <td className="num">{m.puntosMerito === undefined ? "" : <span className={m.puntosMerito > 0 ? "mov-pos" : ""}>{m.puntosMerito > 0 ? `+${m.puntosMerito}` : m.puntosMerito}</span>}</td>
+                        <td className="muted" style={{ fontSize: "0.74rem" }}>{m.cargadoPor || "—"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {pj.movimientos.length > 12 && (
+                <button className="link-button" onClick={() => setVerTodos((v) => !v)}>{verTodos ? "Ver menos" : "Ver todos"}</button>
+              )}
+            </>
+          )}
+          {pj.historial.length > 0 && (
+            <details style={{ marginTop: 12 }}>
+              <summary style={{ cursor: "pointer", fontSize: "0.85rem" }}>Cierre de cada mes</summary>
+              <table className="vp-tabla" style={{ marginTop: 8 }}>
+                <thead><tr><th>Mes</th><th className="num">Base</th><th className="num">Méritos</th><th className="num">Puntaje</th><th>Nivel</th></tr></thead>
+                <tbody>
+                  {[...pj.historial].reverse().map((h) => (
+                    <tr key={h.mes}>
+                      <td>{mesTexto(h.mes)}</td><td className="num">{h.base}</td>
+                      <td className="num">{h.meritos}{h.congelados ? " ❄" : ""}</td><td className="num">{h.puntaje}</td>
+                      <td>{h.nivel.charAt(0) + h.nivel.slice(1).toLowerCase()}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </details>
+          )}
+        </div>
+      )}
+
+      <div className="grid-2" style={{ alignItems: "start", marginTop: 16 }}>
         <div className="panel">
           <h2>Presentismo perfecto</h2>
           {!presentismo.length && <p className="muted">Todavía no se importó ningún mes.</p>}

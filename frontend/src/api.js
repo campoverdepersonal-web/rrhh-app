@@ -134,6 +134,10 @@ export const api = {
   // Etapa 2: presentismo y puntos extra (confirmar=false → solo vista previa)
   importarPresentismo: (file, confirmar) => importarArchivo("/programa-puntos/importar-presentismo", file, { confirmar: confirmar ? "1" : "" }),
   importarPuntosExtra: (file, confirmar) => importarArchivo("/programa-puntos/importar-puntos-extra", file, { confirmar: confirmar ? "1" : "" }),
+  getPuntajes: () => request("/programa-puntos/puntajes"),
+  getReconocimientos: () => request("/programa-puntos/reconocimientos"),
+  getConfigPuntos: (fecha) => request(`/programa-puntos/config${fecha ? `?fecha=${fecha}` : ""}`),
+  guardarConfigPuntos: (vigenteDesde, valores) => put("/programa-puntos/config", { vigenteDesde, valores }),
   getPuntosEmpleado: (employeeId) => request(`/programa-puntos/empleado/${employeeId}`),
   anularPuntoExtra: (id, anulado, motivo) => put(`/programa-puntos/puntos-extra/${id}`, { anulado, motivo }),
   listBajas: () => request("/employees/bajas"),

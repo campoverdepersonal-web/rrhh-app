@@ -963,3 +963,42 @@ button, input, select {
 .programa-puntos .grid-2 { margin-top: 16px; }
 .programa-puntos > .panel + .panel { margin-top: 16px; }
 .programa-puntos > .grid-2 + .panel { margin-top: 16px; }
+
+/* ---- Programa de Puntos · Etapa 1B ---- */
+.nivel-pill { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 0.75rem; font-weight: 700; }
+.nivel-DESTACADO { background: #ede7fb; color: #5b3cc4; }
+.nivel-VERDE { background: #e3f4ef; color: #11755d; }
+.nivel-AMARILLO { background: #fdf3d7; color: #8a5a00; }
+.nivel-ROJO { background: #fde8e8; color: #b42318; }
+.niveles-cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
+.nivel-card { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 14px 16px; border-radius: var(--radius-md, 10px); border: 1px solid var(--color-border); background: var(--color-surface, #fff); cursor: pointer; text-align: left; border-left-width: 5px; }
+.nivel-card-DESTACADO { border-left-color: #7c5ce0; }
+.nivel-card-VERDE { border-left-color: #1f9d7a; }
+.nivel-card-AMARILLO { border-left-color: #e0a100; }
+.nivel-card-ROJO { border-left-color: #d92d20; }
+.nivel-card[aria-pressed="true"] { outline: 2px solid var(--color-primary); }
+.nivel-card-nombre { font-weight: 700; font-size: 0.9rem; }
+.nivel-card-cantidad { font-size: 1.8rem; font-weight: 700; line-height: 1.1; }
+.nivel-card-rango { font-size: 0.75rem; color: var(--color-ink-soft); }
+.puntos-filtros { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.puntos-filtros .employee-search { width: 240px; margin: 0; }
+.puntos-filtros select { max-width: 220px; }
+.puntos-check { font-size: 0.82rem; display: inline-flex; gap: 4px; align-items: center; }
+.puntos-tabla .num, .vp-tabla .num { text-align: right; }
+.fila-click { cursor: pointer; }
+.fila-click:hover td { background: rgba(0, 0, 0, 0.03); }
+.congelado-nota { font-size: 0.7rem; color: var(--color-primary); }
+.congelado-aviso { background: #eef4fb; border-radius: var(--radius-sm); padding: 8px 10px; font-size: 0.85rem; margin: 10px 0 0; }
+.puntaje-cabecera { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 10px; }
+.puntaje-grande { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.puntaje-numero { font-size: 2.4rem; font-weight: 700; line-height: 1; }
+.mov-pos { color: #11755d; font-weight: 600; }
+.mov-neg { color: #b42318; font-weight: 600; }
+.mov-cero td { color: var(--color-ink-soft); }
+.config-grupos { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; }
+.config-fila { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 5px 0; font-size: 0.85rem; border-bottom: 1px solid var(--color-border); }
+.config-fila input { width: 100px; text-align: right; }
+.config-cambiado { background: #fff8e1; }
+.config-guardar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 16px 0; position: sticky; bottom: 0; z-index: 2; }
+.config-programados { background: #fff8e1; margin-bottom: 16px; }
+@media (max-width: 900px) { .niveles-cards { grid-template-columns: repeat(2, 1fr); } }

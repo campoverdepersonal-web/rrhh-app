@@ -20,6 +20,8 @@ const cargarVistas = {
   puestos: () => import("./components/PuestosPanel.jsx"),
   uniformes: () => import("./components/ReporteTallesPanel.jsx"),
   esquemas: () => import("./components/EsquemasPanel.jsx"),
+  puntos: () => import("./components/ProgramaPuntosVista.jsx"),
+  configPuntos: () => import("./components/ConfigPuntosPanel.jsx"),
 };
 const DashboardRRHH = lazyConRecarga(cargarVistas.dashboard);
 const UsuariosPanel = lazyConRecarga(cargarVistas.usuarios);
@@ -30,6 +32,8 @@ const BajasPanel = lazyConRecarga(cargarVistas.bajas);
 const PuestosPanel = lazyConRecarga(cargarVistas.puestos);
 const ReporteTallesPanel = lazyConRecarga(cargarVistas.uniformes);
 const EsquemasPanel = lazyConRecarga(cargarVistas.esquemas);
+const ProgramaPuntosVista = lazyConRecarga(cargarVistas.puntos);
+const ConfigPuntosPanel = lazyConRecarga(cargarVistas.configPuntos);
 
 // Unos segundos después de entrar, se descargan en segundo plano las
 // pestañas del legajo y las demás secciones, para que al abrirlas no haya
@@ -215,6 +219,8 @@ export default function App() {
             <PuestosPanel onRenombrado={() => { cacheLegajos.current.clear(); cargarListado(); if (seleccionadoId) refrescarDetalle(seleccionadoId); }} />
           )}
           {vista === "esquemas" && usuario.rol !== "LIDER" && <EsquemasPanel />}
+          {vista === "puntos" && usuario.rol !== "LIDER" && <ProgramaPuntosVista onVerLegajo={(id) => { seleccionar(id); setVista("legajos"); }} />}
+          {vista === "config-puntos" && usuario.rol !== "LIDER" && <ConfigPuntosPanel />}
           {vista === "alertas" && <AlertasPanel onVerLegajo={(id) => { seleccionar(id); setVista("legajos"); }} />}
           {vista === "uniformes" && <ReporteTallesPanel onVerLegajo={(id) => { seleccionar(id); setVista("legajos"); }} />}
           {vista === "bajas" && <BajasPanel usuario={usuario} />}

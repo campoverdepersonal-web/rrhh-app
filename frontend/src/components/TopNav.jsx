@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   Contact, LayoutDashboard, TriangleAlert, UserMinus,
-  Settings, Upload, BookOpen, UserCog, ChevronDown, LogOut, Briefcase, Shirt, Target,
+  Settings, Upload, BookOpen, UserCog, ChevronDown, LogOut, Briefcase, Shirt, Target, Award, SlidersHorizontal,
 } from "lucide-react";
 
 const PRINCIPALES = [
@@ -21,6 +21,7 @@ export default function TopNav({ vista, setVista, usuario, cerrarSesion }) {
     { id: "competencias", label: "Competencias", Icon: BookOpen },
     ...(usuario.rol !== "LIDER" ? [{ id: "puestos", label: "Puestos y sectores", Icon: Briefcase }] : []),
     ...(usuario.rol !== "LIDER" ? [{ id: "esquemas", label: "Esquemas de beneficios", Icon: Target }] : []),
+    ...(usuario.rol !== "LIDER" ? [{ id: "config-puntos", label: "Reglas del Programa de Puntos", Icon: SlidersHorizontal }] : []),
     ...(usuario.rol === "ADMIN" ? [{ id: "usuarios", label: "Usuarios", Icon: UserCog }] : []),
   ];
   const enSeccionAdmin = ADMIN_ITEMS.some((i) => i.id === vista);
@@ -41,7 +42,7 @@ export default function TopNav({ vista, setVista, usuario, cerrarSesion }) {
       </div>
 
       <nav className="topnav-links">
-        {PRINCIPALES.map(({ id, label, Icon }) => (
+        {[...PRINCIPALES, ...(usuario.rol !== "LIDER" ? [{ id: "puntos", label: "Puntos", Icon: Award }] : [])].map(({ id, label, Icon }) => (
           <button key={id} className="topnav-link" aria-current={vista === id} onClick={() => setVista(id)}>
             <Icon size={16} strokeWidth={2} />
             {label}

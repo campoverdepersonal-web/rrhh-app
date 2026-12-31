@@ -382,3 +382,30 @@ CREATE TABLE IF NOT EXISTS puntos_extra (
 CREATE UNIQUE INDEX IF NOT EXISTS uq_puntos_extra_hecho
   ON puntos_extra (employee_id, fecha, concepto, md5(lower(coalesce(btrim(detalle), ''))));
 CREATE INDEX IF NOT EXISTS idx_puntos_extra_employee ON puntos_extra(employee_id);
+
+-- ===========================================================================
+-- PROGRAMA DE PUNTOS — Etapa 1B: configuración con historial
+-- Cada cambio es una versión nueva que rige desde una fecha. El cálculo usa,
+-- para cada hecho, la versión vigente en su fecha: un cambio no modifica lo
+-- ya calculado antes. Si no hay ninguna versión, rigen los valores del
+-- documento del programa.
+-- ===========================================================================
+CREATE TABLE IF NOT EXISTS programa_config_versiones (
+  id              SERIAL PRIMARY KEY,
+  vigente_desde   DATE NOT NULL,
+  valores         JSONB NOT NULL,
+  cambios         JSONB,                -- [{clave, etiqueta, antes, despues}]
+  creado_por      VARCHAR(160),
+  created_at      TIMESTAMP NOT NULL DEFAULT now()
+);
+
+-- Reinicio anual (en mayo): los méritos vuelven a 0 desde esa fecha. El botón
+-- para ejecutarlo llega en la Etapa 4; el cálculo ya lo tiene en cuenta.
+CREATE TABLE IF NOT EXISTS programa_reinicios (
+  id              SERIAL PRIMARY KEY,
+  fecha           DATE NOT NULL UNIQUE,
+  periodo_cerrado VARCHAR(20),
+  resumen         JSONB,                -- historial del año que cierra
+  ejecutado_por   VARCHAR(160),
+  created_at      TIMESTAMP NOT NULL DEFAULT now()
+);
